@@ -1,157 +1,50 @@
-# FFmpeg GUI for macOS
+# FFmpegGUI for macOS (v2.0)
 
-A native macOS application that provides a graphical user interface for common FFmpeg operations. Built with Swift and SwiftUI.
-
-![macOS](https://img.shields.io/badge/macOS-13.0+-blue)
-![Swift](https://img.shields.io/badge/Swift-5.0-orange)
-![License](https://img.shields.io/badge/License-MIT-green)
+A native **macOS 15+ (Sequoia)** Media Studio built with Swift 6, SwiftUI, and a decoupled `FFmpegCore` engine. Designed around drag-and-drop workflows, Apple Silicon VideoToolbox hardware acceleration, actionable fix banners, live FFmpeg command previews, and a non-blocking background job queue.
 
 ## Features
 
-### 1. Video/Audio Format Conversion
-- Convert between popular video formats (MP4, MOV, AVI, MKV, WebM, etc.)
-- Convert between audio formats (MP3, AAC, WAV, FLAC, etc.)
-- Choose video codec (H.264, H.265/HEVC, VP9, ProRes)
-- Choose audio codec (AAC, MP3, Opus, FLAC)
-- Optional bitrate control for video and audio
-
-### 2. Cut/Trim (Interactive Video Editing)
-- **Unified Interface**: Combines single-segment trimming and multi-segment cutting into one powerful tab.
-- **Video Preview & Scrubbing**: Includes a functional video player for visual confirmation, interactive scrubbing, and real-time timecode display.
-- **Interactive Marking**: Easily set start/end points or add new segments by capturing the current playback position.
-- **Multi-Segment Cutting**: Define multiple non-contiguous segments to keep, which are then seamlessly merged.
-- **Separate Segment Export**: Option to export each defined segment as its own file (e.g., `video_segment_1.mp4`, `video_segment_2.mp4`).
-- **Fast Trimming**: Single-segment trims use stream copy for speed and quality (no re-encoding).
-
-### 3. File Merging
-- Merge multiple video or audio files into one
-- Drag and drop reordering
-- Supports concatenation of compatible files
-
-### 4. Image Sequence to Video
-- Convert a folder of images (PNG, JPG, JPEG, BMP, TIFF) to video
-- Adjustable frame rate (24, 30, 60 fps presets)
-- Multiple codec options for output quality
-- Automatic image sorting and numbering
+- **Convert & Compress**
+  - Single-file or batch queue with built-in and custom saved presets.
+  - Apple Silicon VideoToolbox (`h264_videotoolbox`, `hevc_videotoolbox`, `prores_videotoolbox`) or software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, ProRes).
+  - Intuitive CRF quality slider (or target bitrate), resize/fit+pad/crop-to-fill, rotation/flip, and 1-click odd-dimension fixes.
+- **Interactive Cut & Trim**
+  - Plays MP4/MOV directly in `AVPlayer`; automatically builds a scrubbable proxy for MKV/WebM with progress & cancel.
+  - Visual timeline with draggable trim handles, frame stepping (`-1f`/`+1f`, `-1s`/`+1s`), and keyboard shortcuts (`Space`, `I`, `O`).
+  - Single Trim, Keep Segments, or Remove Segments (merged or exported as separate files), with Fast Lossless Copy or Frame-Accurate Re-encode.
+- **Merge Clips**
+  - Drag-to-reorder clip list with concurrent `ffprobe` mismatch detection.
+  - Instant lossless concat when clips match, or 1-click normalized Fit+Pad / Crop-to-Fill / Stretch with automatic FPS and silent-audio alignment.
+- **Extract / Strip Audio**
+  - Batch extract audio tracks (M4A/AAC, MP3, FLAC, WAV, Opus, or lossless stream copy) or mute videos losslessly (`-c:v copy -an`).
+- **Image Sequence ↔ Video**
+  - **Images → Video**: Drop folders or selected images; fast `ImageIO` header probing, natural numeric sorting, `ffconcat` pipeline, 1-click Fit+Pad/Crop/Even fixes, ProRes 4444 alpha, ping-pong, and background audio.
+  - **Video → Images**: Extract every frame, fixed FPS, every Nth frame, or an exact still count with upfront frame estimates.
+- **GIF & Animated Loops**
+  - 2-pass palette (`palettegen` → `paletteuse`) GIFs with dither and color controls, lossless APNG, and Animated WebP (when supported by your FFmpeg build).
+- **Live Job Queue & Settings (`⌘,`)**
+  - Parallel background queue (`1–4` jobs) with real `-progress` percentage, speed, FPS, ETA, Finder reveal, and copyable logs.
 
 ## Requirements
 
-- **macOS 13.0 (Ventura)** or later
-- **FFmpeg** installed on your system
+- **macOS 15.0 (Sequoia)** or later
+- **FFmpeg & FFprobe** installed (e.g. via Homebrew: `brew install ffmpeg`)
 
-### Installing FFmpeg
+## Building & Testing
 
-The easiest way to install FFmpeg on macOS is via [Homebrew](https://brew.sh/):
-
+### Core Package Tests (`FFmpegCore`)
 ```bash
-# Install Homebrew (if not already installed)
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-# Install FFmpeg
-brew install ffmpeg
-
-# Update FFmpeg (if already installed)
-brew upgrade ffmpeg
+cd Packages/FFmpegCore
+swift test
 ```
 
-The app automatically detects FFmpeg in common installation locations:
-- `/opt/homebrew/bin/ffmpeg` (Apple Silicon Homebrew)
-- `/usr/local/bin/ffmpeg` (Intel Homebrew)
-- `/usr/bin/ffmpeg` (System)
-- `/opt/local/bin/ffmpeg` (MacPorts)
-
-## Installation
-
-### Option 1: Build from Source (Recommended)
-
-1. Clone or download this repository
-2. Open `FFmpegGUI.xcodeproj` in Xcode
-3. Select your development team in Signing & Capabilities (or disable signing for local use)
-4. Build and run (⌘R)
-
-### Option 2: Build via Command Line
-
+### macOS App Build & Tests
+Open `FFmpegGUI.xcodeproj` in Xcode, or run from Terminal:
 ```bash
-cd FFmpegGUI
-xcodebuild -project FFmpegGUI.xcodeproj -scheme FFmpegGUI -configuration Release build
+xcodebuild -project FFmpegGUI.xcodeproj -scheme FFmpegGUI -destination 'platform=macOS' build
+xcodebuild -project FFmpegGUI.xcodeproj -scheme FFmpegGUI -destination 'platform=macOS' test
 ```
-
-## Usage
-
-### Converting Files
-
-1. Click the **Convert** tab
-2. Click **Browse** to select your input file
-3. Choose output format, video codec, and audio codec
-4. Optionally set bitrate values
-5. Click **Browse** to choose output location
-6. Click **Convert**
-
-### Cutting and Trimming Videos
-
-1. Click the **Cut/Trim** tab
-2. Select your input video file. The video preview will load.
-3. Use the video player to scrub to the desired start and end points.
-4. Click **Set Start** and **Set End** to define a single trim range, or click **Add Segment** to create multiple cut segments.
-5. Choose your output location.
-6. Click **Process Cut/Trim**.
-
-### Merging Files
-
-1. Click the **Merge** tab
-2. Click **Add Files** to select files to merge
-3. Reorder files by dragging if needed
-4. Choose output location
-5. Click **Merge Videos**
-
-> **Note:** For best results, files should have the same codec and resolution.
-
-### Creating Video from Images
-
-1. Click the **Images → Video** tab
-2. Click **Browse** to select a folder containing images
-3. Set the desired frame rate
-4. Choose a video codec
-5. Select output location
-6. Click **Create Video**
-
-> **Tip:** Images are sorted alphabetically. Name your files with leading zeros (e.g., `img001.png`, `img002.png`) for correct ordering.
-
-## Project Structure
-
-```
-FFmpegGUI/
-├── FFmpegGUI.xcodeproj/     # Xcode project file
-├── FFmpegGUI/
-│   ├── FFmpegGUIApp.swift   # App entry point
-│   ├── ContentView.swift    # Main UI with all tabs
-│   ├── FFmpegWrapper.swift  # FFmpeg command execution
-│   ├── FFmpegGUI.entitlements
-│   └── Assets.xcassets/     # App icons and colors
-└── README.md
-```
-
-## Troubleshooting
-
-### "FFmpeg not found"
-- Ensure FFmpeg is installed (`brew install ffmpeg`)
-- Check that FFmpeg is in one of the expected paths
-- Try running `which ffmpeg` in Terminal to verify installation
-
-### Conversion fails
-- Check the log output (click "Show Log")
-- Ensure input file is not corrupted
-- Try using "Copy" codec option to avoid re-encoding issues
-
-### Merge produces unexpected results
-- Ensure all files have the same codec, resolution, and frame rate
-- For different formats, convert files to the same format first
 
 ## License
 
-MIT License - Feel free to modify and distribute.
-
-## Credits
-
-- Built with [SwiftUI](https://developer.apple.com/xcode/swiftui/)
-- Powered by [FFmpeg](https://ffmpeg.org/)
+MIT License

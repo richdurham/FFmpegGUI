@@ -3,50 +3,13 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		348008BB5D6740D29D08AD04 /* FileUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = B67907D4F65840278586229B /* FileUtils.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E63 /* FFmpegWrapperBitrateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E64 /* FFmpegWrapperBitrateTests.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0EA2 /* OutputFileSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0EA1 /* OutputFileSelectionView.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E62 /* FFmpegWrapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E60 /* FFmpegWrapperTests.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E1F /* FFmpegGUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E10 /* FFmpegGUIApp.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E20 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E21 /* ContentView.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E30 /* FFmpegWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E31 /* FFmpegWrapper.swift */; };
-		8A1B2C3D4E5F6A7B8C9D0E40 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8A1B2C3D4E5F6A7B8C9D0E41 /* Assets.xcassets */; };
+		9A0000000000000000000002 /* FFmpegCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9A0000000000000000000001 /* FFmpegCore */; };
+		9A0000000000000000000004 /* FFmpegCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9A0000000000000000000003 /* FFmpegCore */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXFileReference section */
-		B67907D4F65840278586229B /* FileUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileUtils.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E64 /* FFmpegWrapperBitrateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegWrapperBitrateTests.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0EA1 /* OutputFileSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputFileSelectionView.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E60 /* FFmpegWrapperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegWrapperTests.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E76 /* FFmpegGUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FFmpegGUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		8A1B2C3D4E5F6A7B8C9D0E00 /* FFmpegGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FFmpegGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		8A1B2C3D4E5F6A7B8C9D0E10 /* FFmpegGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegGUIApp.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E21 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E31 /* FFmpegWrapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegWrapper.swift; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E41 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		8A1B2C3D4E5F6A7B8C9D0E51 /* FFmpegGUI.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FFmpegGUI.entitlements; sourceTree = "<group>"; };
-/* End PBXFileReference section */
-
-/* Begin PBXFrameworksBuildPhase section */
-		8A1B2C3D4E5F6A7B8C9D0EFB /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		8A1B2C3D4E5F6A7B8C9D0E72 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXContainerItemProxy section */
 		8A1B2C3D4E5F6A7B8C9D0E79 /* PBXContainerItemProxy */ = {
@@ -58,45 +21,64 @@
 		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXTargetDependency section */
-		8A1B2C3D4E5F6A7B8C9D0E78 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
+/* Begin PBXFileReference section */
+		8A1B2C3D4E5F6A7B8C9D0E00 /* FFmpegGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FFmpegGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8A1B2C3D4E5F6A7B8C9D0E76 /* FFmpegGUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FFmpegGUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		9A0000000000000000000010 /* Exceptions for "FFmpegGUI" folder in "FFmpegGUI" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				FFmpegGUI.entitlements,
+			);
 			target = 8A1B2C3D4E5F6A7B8C9D0EFA /* FFmpegGUI */;
-			targetProxy = 8A1B2C3D4E5F6A7B8C9D0E79 /* PBXContainerItemProxy */;
 		};
-/* End PBXTargetDependency section */
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		9A0000000000000000000011 /* FFmpegGUI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9A0000000000000000000010 /* Exceptions for "FFmpegGUI" folder in "FFmpegGUI" target */,
+			);
+			path = FFmpegGUI;
+			sourceTree = "<group>";
+		};
+		9A0000000000000000000012 /* FFmpegGUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FFmpegGUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		8A1B2C3D4E5F6A7B8C9D0E72 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A0000000000000000000004 /* FFmpegCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8A1B2C3D4E5F6A7B8C9D0EFB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A0000000000000000000002 /* FFmpegCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		8A1B2C3D4E5F6A7B8C9D0EF0 = {
 			isa = PBXGroup;
 			children = (
-				8A1B2C3D4E5F6A7B8C9D0EF1 /* FFmpegGUI */,
+				9A0000000000000000000011 /* FFmpegGUI */,
+				9A0000000000000000000012 /* FFmpegGUITests */,
 				8A1B2C3D4E5F6A7B8C9D0EF2 /* Products */,
-				8A1B2C3D4E5F6A7B8C9D0E61 /* FFmpegGUITests */,
 			);
-			sourceTree = "<group>";
-		};
-		8A1B2C3D4E5F6A7B8C9D0EF1 /* FFmpegGUI */ = {
-			isa = PBXGroup;
-			children = (
-				B67907D4F65840278586229B /* FileUtils.swift */,
-				8A1B2C3D4E5F6A7B8C9D0E10 /* FFmpegGUIApp.swift */,
-				8A1B2C3D4E5F6A7B8C9D0E21 /* ContentView.swift */,
-				8A1B2C3D4E5F6A7B8C9D0EA1 /* OutputFileSelectionView.swift */,
-				8A1B2C3D4E5F6A7B8C9D0E31 /* FFmpegWrapper.swift */,
-				8A1B2C3D4E5F6A7B8C9D0E41 /* Assets.xcassets */,
-				8A1B2C3D4E5F6A7B8C9D0E51 /* FFmpegGUI.entitlements */,
-			);
-			path = FFmpegGUI;
-			sourceTree = "<group>";
-		};
-		8A1B2C3D4E5F6A7B8C9D0E61 /* FFmpegGUITests */ = {
-			isa = PBXGroup;
-			children = (
-				8A1B2C3D4E5F6A7B8C9D0E64 /* FFmpegWrapperBitrateTests.swift */,
-				8A1B2C3D4E5F6A7B8C9D0E60 /* FFmpegWrapperTests.swift */,
-			);
-			path = FFmpegGUITests;
 			sourceTree = "<group>";
 		};
 		8A1B2C3D4E5F6A7B8C9D0EF2 /* Products */ = {
@@ -111,23 +93,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		8A1B2C3D4E5F6A7B8C9D0EFA /* FFmpegGUI */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 8A1B2C3D4E5F6A7B8C9D0EFC /* Build configuration list for PBXNativeTarget "FFmpegGUI" */;
-			buildPhases = (
-				8A1B2C3D4E5F6A7B8C9D0EF8 /* Sources */,
-				8A1B2C3D4E5F6A7B8C9D0EFB /* Frameworks */,
-				8A1B2C3D4E5F6A7B8C9D0EF9 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = FFmpegGUI;
-			productName = FFmpegGUI;
-			productReference = 8A1B2C3D4E5F6A7B8C9D0E00 /* FFmpegGUI.app */;
-			productType = "com.apple.product-type.application";
-		};
 		8A1B2C3D4E5F6A7B8C9D0E70 /* FFmpegGUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 8A1B2C3D4E5F6A7B8C9D0E73 /* Build configuration list for PBXNativeTarget "FFmpegGUITests" */;
@@ -140,10 +105,39 @@
 			dependencies = (
 				8A1B2C3D4E5F6A7B8C9D0E78 /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				9A0000000000000000000012 /* FFmpegGUITests */,
+			);
 			name = FFmpegGUITests;
+			packageProductDependencies = (
+				9A0000000000000000000003 /* FFmpegCore */,
+			);
 			productName = FFmpegGUITests;
 			productReference = 8A1B2C3D4E5F6A7B8C9D0E76 /* FFmpegGUITests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		8A1B2C3D4E5F6A7B8C9D0EFA /* FFmpegGUI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A1B2C3D4E5F6A7B8C9D0EFC /* Build configuration list for PBXNativeTarget "FFmpegGUI" */;
+			buildPhases = (
+				8A1B2C3D4E5F6A7B8C9D0EF8 /* Sources */,
+				8A1B2C3D4E5F6A7B8C9D0EFB /* Frameworks */,
+				8A1B2C3D4E5F6A7B8C9D0EF9 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				9A0000000000000000000011 /* FFmpegGUI */,
+			);
+			name = FFmpegGUI;
+			packageProductDependencies = (
+				9A0000000000000000000001 /* FFmpegCore */,
+			);
+			productName = FFmpegGUI;
+			productReference = 8A1B2C3D4E5F6A7B8C9D0E00 /* FFmpegGUI.app */;
+			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
@@ -152,16 +146,16 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1500;
-				LastUpgradeCheck = 1500;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					8A1B2C3D4E5F6A7B8C9D0EFA = {
-						CreatedOnToolsVersion = 15.0;
+						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
 			buildConfigurationList = 8A1B2C3D4E5F6A7B8C9D0EF4 /* Build configuration list for PBXProject "FFmpegGUI" */;
-			compatibilityVersion = "Xcode 14.0";
+			compatibilityVersion = "Xcode 16.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -169,6 +163,9 @@
 				Base,
 			);
 			mainGroup = 8A1B2C3D4E5F6A7B8C9D0EF0;
+			packageReferences = (
+				9A0000000000000000000020 /* XCLocalSwiftPackageReference "Packages/FFmpegCore" */,
+			);
 			productRefGroup = 8A1B2C3D4E5F6A7B8C9D0EF2 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -184,35 +181,35 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8A1B2C3D4E5F6A7B8C9D0E40 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		8A1B2C3D4E5F6A7B8C9D0EF8 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				348008BB5D6740D29D08AD04 /* FileUtils.swift in Sources */,
-				8A1B2C3D4E5F6A7B8C9D0E1F /* FFmpegGUIApp.swift in Sources */,
-				8A1B2C3D4E5F6A7B8C9D0E20 /* ContentView.swift in Sources */,
-				8A1B2C3D4E5F6A7B8C9D0EA2 /* OutputFileSelectionView.swift in Sources */,
-				8A1B2C3D4E5F6A7B8C9D0E30 /* FFmpegWrapper.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		8A1B2C3D4E5F6A7B8C9D0E71 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8A1B2C3D4E5F6A7B8C9D0E63 /* FFmpegWrapperBitrateTests.swift in Sources */,
-				8A1B2C3D4E5F6A7B8C9D0E62 /* FFmpegWrapperTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8A1B2C3D4E5F6A7B8C9D0EF8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8A1B2C3D4E5F6A7B8C9D0E78 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8A1B2C3D4E5F6A7B8C9D0EFA /* FFmpegGUI */;
+			targetProxy = 8A1B2C3D4E5F6A7B8C9D0E79 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		8A1B2C3D4E5F6A7B8C9D0E74 /* Debug */ = {
@@ -220,12 +217,12 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ffmpeggui.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FFmpegGUI.app/Contents/MacOS/FFmpegGUI";
 			};
 			name = Debug;
@@ -235,12 +232,12 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ffmpeggui.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FFmpegGUI.app/Contents/MacOS/FFmpegGUI";
 			};
 			name = Release;
@@ -298,7 +295,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -355,7 +352,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -371,7 +368,7 @@
 				CODE_SIGN_ENTITLEMENTS = FFmpegGUI/FFmpegGUI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -381,11 +378,11 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ffmpeggui.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -397,7 +394,7 @@
 				CODE_SIGN_ENTITLEMENTS = FFmpegGUI/FFmpegGUI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -407,11 +404,11 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ffmpeggui.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -446,6 +443,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		9A0000000000000000000020 /* XCLocalSwiftPackageReference "Packages/FFmpegCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FFmpegCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9A0000000000000000000001 /* FFmpegCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FFmpegCore;
+		};
+		9A0000000000000000000003 /* FFmpegCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FFmpegCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 8A1B2C3D4E5F6A7B8C9D0EF3 /* Project object */;
 }
