@@ -244,8 +244,12 @@ public final class JobQueue {
         jobs.filter { $0.status.isFinished }
     }
 
-    public var hasRunningJobs: Bool {
+    public var hasPendingOrRunningJobs: Bool {
         jobs.contains { $0.status == .running || $0.status == .queued }
+    }
+
+    public var hasRunningJobs: Bool {
+        jobs.contains { $0.status == .running }
     }
 
     public var aggregateProgress: Double {
@@ -370,6 +374,7 @@ public final class JobQueue {
                     cancellation: job.cancellationToken,
                     onProgress: { snapshot in
                         Task { @MainActor in
+                            guard job.status == .running else { return }
                             job.progress = min(0.999, baseProgress + snapshot.fraction * stepWeightShare)
                             job.speed = snapshot.speed
                             job.fps = snapshot.fps

@@ -349,25 +349,43 @@ final class ConvertViewModel {
         let preferredDir = appState.settings.preferredOutputDirectory
         let policy = appState.settings.collisionPolicy
 
+        var reservedPaths = Set(
+            appState.jobQueue.jobs
+                .filter { !$0.status.isFinished }
+                .flatMap(\.plan.outputURLs)
+                .map(\.path)
+        )
+
         if isBatchMode {
             for (idx, source) in sources.enumerated() {
                 let targetDir = batchOutputFolderURL ?? preferredDir ?? source.url.deletingLastPathComponent()
-                let outputURL = templateOutputURL(for: source, index: idx + 1, directory: targetDir)
+                let proposedURL = templateOutputURL(for: source, index: idx + 1, directory: targetDir)
+                let outputURL = OutputPathResolver.resolve(
+                    proposedURL: proposedURL,
+                    policy: policy,
+                    fileExists: { FileManager.default.fileExists(atPath: $0.path) || reservedPaths.contains($0.path) }
+                )
+                reservedPaths.insert(outputURL.path)
                 let spec = makeSpec(for: source, outputURL: outputURL)
                 let plan = try ExecutionPlanner.plan(
                     convert: spec,
                     capabilities: appState.capabilities,
-                    collisionPolicy: policy
+                    collisionPolicy: .overwrite
                 )
                 appState.enqueue(plan: plan, workspace: .convert, originSpec: .convert(spec))
             }
         } else if let source = primarySource,
-                  let outputURL = resolvedSingleOutputURL(preferredDirectory: preferredDir) {
+                  let proposedURL = resolvedSingleOutputURL(preferredDirectory: preferredDir) {
+            let outputURL = OutputPathResolver.resolve(
+                proposedURL: proposedURL,
+                policy: policy,
+                fileExists: { FileManager.default.fileExists(atPath: $0.path) || reservedPaths.contains($0.path) }
+            )
             let spec = makeSpec(for: source, outputURL: outputURL)
             let plan = try ExecutionPlanner.plan(
                 convert: spec,
                 capabilities: appState.capabilities,
-                collisionPolicy: policy
+                collisionPolicy: .overwrite
             )
             appState.enqueue(plan: plan, workspace: .convert, originSpec: .convert(spec))
         }

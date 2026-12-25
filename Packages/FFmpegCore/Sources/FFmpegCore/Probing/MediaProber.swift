@@ -78,8 +78,11 @@ public enum MediaProber {
                 throw MediaProbeError.executionFailed(error.localizedDescription)
             }
 
+            let stderrTask = Task.detached(priority: .utility) {
+                stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            }
             let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            let errData = await stderrTask.value
             process.waitUntilExit()
 
             if process.terminationStatus != 0 {

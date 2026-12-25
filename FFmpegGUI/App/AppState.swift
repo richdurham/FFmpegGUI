@@ -36,6 +36,9 @@ final class AppState {
     var pendingSendToTool: SendToToolRequest?
     var pendingLoadOriginSpec: LoadOriginSpecRequest?
 
+    @ObservationIgnored
+    private var environmentProbeTask: Task<Void, Never>?
+
     init(
         settings: SettingsStore = SettingsStore(),
         presetStore: PresetStore = PresetStore(),
@@ -53,7 +56,7 @@ final class AppState {
             self?.handleJobCompletion(job)
         }
         self.jobQueue.restoreHistory()
-        Task {
+        environmentProbeTask = Task {
             await refreshEnvironment()
         }
     }
@@ -62,6 +65,16 @@ final class AppState {
     var capabilities: EncoderCapabilities? { binaryInfo?.capabilities }
     var ffmpegURL: URL? { binaryInfo?.ffmpegURL }
     var ffprobeURL: URL? { binaryInfo?.ffprobeURL }
+
+    func ensureEnvironmentReady() async {
+        if environmentState.isReady { return }
+        if let task = environmentProbeTask {
+            await task.value
+        }
+        if !environmentState.isReady {
+            await refreshEnvironment()
+        }
+    }
 
     func refreshEnvironment() async {
         let state = await FFmpegLocator.probeEnvironment(

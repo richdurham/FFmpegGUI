@@ -80,8 +80,46 @@ final class AppViewModelTests: XCTestCase {
 
         vm.excludeOddSizedFrames()
         XCTAssertEqual(vm.includedEntries.count, 2)
+        XCTAssertTrue(vm.imageSequenceWarnings.isEmpty)
         vm.frameRate = 2
         XCTAssertEqual(vm.estimatedOutputDurationSeconds, 1.0, accuracy: 0.001)
+    }
+
+    func testConvertBatchEnqueueAvoidsDuplicateStemCollisions() throws {
+        let vm = ConvertViewModel()
+        let outDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ffmpeggui_batch_\(UUID().uuidString)", isDirectory: true)
+        vm.batchOutputFolderURL = outDir
+        vm.filenameTemplate = "{name}_converted"
+
+        let clipA = MediaInfo(
+            url: URL(fileURLWithPath: "/tmp/dirA/clip.mp4"),
+            formatName: "mp4",
+            duration: 5.0,
+            fileSize: 1000,
+            videoStreams: [VideoStreamInfo(index: 0, codecName: "h264", width: 1280, height: 720, frameRate: 30)],
+            audioStreams: []
+        )
+        let clipB = MediaInfo(
+            url: URL(fileURLWithPath: "/tmp/dirB/clip.mp4"),
+            formatName: "mp4",
+            duration: 5.0,
+            fileSize: 1000,
+            videoStreams: [VideoStreamInfo(index: 0, codecName: "h264", width: 1280, height: 720, frameRate: 30)],
+            audioStreams: []
+        )
+        vm.sources = [clipA, clipB]
+
+        let appState = AppState(
+            settings: SettingsStore(defaults: UserDefaults(suiteName: "ffmpeggui.test.\(UUID().uuidString)")!),
+            presetStore: PresetStore(storageURL: outDir.appendingPathComponent("presets.json")),
+            historyStore: JobHistoryStore(storageURL: outDir.appendingPathComponent("history.json"))
+        )
+        appState.settings.collisionPolicy = .autoIncrement
+        try vm.enqueueJobs(appState: appState)
+
+        let outputs = Set(appState.jobQueue.jobs.compactMap(\.primaryOutputURL?.lastPathComponent))
+        XCTAssertEqual(outputs, Set(["clip_converted.mp4", "clip_converted_1.mp4"]))
     }
 
     func testMergeViewModelAppliesNormalizationFix() {

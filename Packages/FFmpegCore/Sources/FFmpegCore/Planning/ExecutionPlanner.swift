@@ -367,7 +367,8 @@ public enum ExecutionPlanner {
             filterParts.append("\(concatInputs.joined())concat=n=\(n):v=1:a=0[v_out]")
         }
 
-        let encoder = spec.videoCodec.resolvedEncoder(
+        let effectiveVideoCodec: VideoCodecOption = spec.videoCodec == .copy ? .h264 : spec.videoCodec
+        let encoder = effectiveVideoCodec.resolvedEncoder(
             useHardwareAcceleration: spec.useHardwareAcceleration,
             capabilities: capabilities
         )
@@ -383,8 +384,8 @@ public enum ExecutionPlanner {
         args.append(contentsOf: ["-c:v", encoder])
         appendVideoQualityArgs(
             to: &args,
-            videoCodec: spec.videoCodec == .copy ? .h264 : spec.videoCodec,
-            resolvedEncoder: encoder == "copy" ? "libx264" : encoder,
+            videoCodec: effectiveVideoCodec,
+            resolvedEncoder: encoder,
             quality: .crf(spec.qualityCRF),
             softwarePreset: .medium
         )
@@ -559,20 +560,26 @@ public enum ExecutionPlanner {
     }
 
     public static func plan(videoToFrames spec: VideoToFramesSpec) throws -> ExecutionPlan {
-        let prefix = spec.filenamePrefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "frame"
-            : spec.filenamePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawPrefix = spec.filenamePrefix
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\\0\r\n")).joined(separator: "_")
+            .replacingOccurrences(of: "..", with: "_")
+            .replacingOccurrences(of: "%", with: "%%")
+        let prefix = rawPrefix.isEmpty ? "frame" : rawPrefix
         let pattern = "\(prefix)_%04d.\(spec.imageFormat.fileExtension)"
         let outputPatternURL = spec.outputFolderURL.appendingPathComponent(pattern)
 
         var args: [String] = []
-        if let start = spec.startSeconds, start > 0 {
+        let start = spec.startSeconds ?? 0
+        if start > 0 {
             args.append(contentsOf: ["-ss", String(format: "%.3f", start)])
         }
         args.append(contentsOf: ["-i", spec.inputURL.path])
-        if let end = spec.endSeconds, end > (spec.startSeconds ?? 0) {
-            let duration = end - (spec.startSeconds ?? 0)
-            args.append(contentsOf: ["-t", String(format: "%.3f", duration)])
+        if let end = spec.endSeconds {
+            guard end > start else {
+                throw PlanningError.invalidSegment("End time must be greater than start time.")
+            }
+            args.append(contentsOf: ["-t", String(format: "%.3f", end - start)])
         }
 
         var filters: [String] = []
@@ -601,7 +608,7 @@ public enum ExecutionPlanner {
         }
 
         if spec.mode == .everyNthFrame {
-            args.append(contentsOf: ["-vsync", "vfr"])
+            args.append(contentsOf: ["-fps_mode", "vfr"])
         }
         if spec.mode == .exactCount {
             args.append(contentsOf: ["-frames:v", "\(max(1, spec.exactFrameCount))"])
@@ -635,7 +642,7 @@ public enum ExecutionPlanner {
         tempDirectory: URL = FileManager.default.temporaryDirectory
     ) throws -> ExecutionPlan {
         let resolvedOutput = OutputPathResolver.resolve(proposedURL: spec.outputURL, policy: collisionPolicy)
-        let trimArgs = buildTrimInputArgs(startSeconds: spec.startSeconds, endSeconds: spec.endSeconds)
+        let trimArgs = try buildTrimInputArgs(startSeconds: spec.startSeconds, endSeconds: spec.endSeconds)
         let fpsValue = String(format: "%.2f", max(1.0, spec.fps))
         let scalePart = spec.width.map { $0 > 0 ? ",scale=\($0):-1:flags=lanczos" : "" } ?? ""
         let expectedDur = spec.effectiveDuration
@@ -754,14 +761,17 @@ public enum ExecutionPlanner {
 
     // MARK: - Private Helpers
 
-    private static func buildTrimInputArgs(startSeconds: Double?, endSeconds: Double?) -> [String] {
+    private static func buildTrimInputArgs(startSeconds: Double?, endSeconds: Double?) throws -> [String] {
         var args: [String] = []
-        if let start = startSeconds, start > 0 {
+        let start = startSeconds ?? 0
+        if start > 0 {
             args.append(contentsOf: ["-ss", String(format: "%.3f", start)])
         }
-        if let end = endSeconds, end > (startSeconds ?? 0) {
-            let duration = end - (startSeconds ?? 0)
-            args.append(contentsOf: ["-t", String(format: "%.3f", duration)])
+        if let end = endSeconds {
+            guard end > start else {
+                throw PlanningError.invalidSegment("End time must be greater than start time.")
+            }
+            args.append(contentsOf: ["-t", String(format: "%.3f", end - start)])
         }
         return args
     }

@@ -15,7 +15,7 @@ struct JobQueueInspectorView: View {
                 Text("Job Queue")
                     .font(.headline)
                 Spacer()
-                if jobQueue.hasRunningJobs {
+                if jobQueue.hasPendingOrRunningJobs {
                     Button("Cancel All") {
                         jobQueue.cancelAll()
                     }

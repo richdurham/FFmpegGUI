@@ -171,4 +171,78 @@ final class ExecutionPlannerTests: XCTestCase {
             XCTAssertEqual(error as? PlanningError, .encoderUnavailable("libwebp_anim"))
         }
     }
+
+    func testEveryNthFrameUsesFPSModeAndSanitizesPrefix() throws {
+        let spec = VideoToFramesSpec(
+            inputURL: URL(fileURLWithPath: "/tmp/in.mp4"),
+            outputFolderURL: URL(fileURLWithPath: "/tmp/frames"),
+            filenamePrefix: "../../evil%100",
+            mode: .everyNthFrame,
+            everyNthFrame: 5
+        )
+        let plan = try ExecutionPlanner.plan(videoToFrames: spec)
+        let args = plan.steps[0].arguments
+        XCTAssertTrue(args.contains("-fps_mode"))
+        XCTAssertFalse(args.contains("-vsync"))
+        let output = try XCTUnwrap(args.last)
+        XCTAssertFalse(output.contains(".."))
+        XCTAssertTrue(output.contains("%%100_%04d.png"))
+    }
+
+    func testInvertedTrimRangesThrowInvalidSegment() {
+        let framesSpec = VideoToFramesSpec(
+            inputURL: URL(fileURLWithPath: "/tmp/in.mp4"),
+            outputFolderURL: URL(fileURLWithPath: "/tmp/frames"),
+            startSeconds: 10,
+            endSeconds: 5
+        )
+        XCTAssertThrowsError(try ExecutionPlanner.plan(videoToFrames: framesSpec))
+
+        let gifSpec = AnimatedLoopSpec(
+            inputURL: URL(fileURLWithPath: "/tmp/in.mp4"),
+            outputURL: URL(fileURLWithPath: "/tmp/out.gif"),
+            startSeconds: 5,
+            endSeconds: 5
+        )
+        XCTAssertThrowsError(try ExecutionPlanner.plan(animatedLoop: gifSpec))
+    }
+
+    func testNormalizedMergeNeverEmitsCopyEncoder() throws {
+        let clip1 = MediaInfo(
+            url: URL(fileURLWithPath: "/tmp/a.mp4"),
+            formatName: "mp4",
+            duration: 2.0,
+            fileSize: 100,
+            videoStreams: [VideoStreamInfo(index: 0, codecName: "h264", width: 640, height: 480, frameRate: 30)],
+            audioStreams: []
+        )
+        let clip2 = MediaInfo(
+            url: URL(fileURLWithPath: "/tmp/b.mp4"),
+            formatName: "mp4",
+            duration: 2.0,
+            fileSize: 100,
+            videoStreams: [VideoStreamInfo(index: 0, codecName: "h264", width: 320, height: 240, frameRate: 30)],
+            audioStreams: []
+        )
+        let spec = MergeSpec(
+            clipInfos: [clip1, clip2],
+            outputURL: URL(fileURLWithPath: "/tmp/merged.mp4"),
+            normalize: true,
+            targetWidth: 640,
+            targetHeight: 480,
+            videoCodec: .copy
+        )
+        let plan = try ExecutionPlanner.plan(merge: spec, capabilities: fullCaps)
+        let args = plan.steps[0].arguments
+        let cvIndex = try XCTUnwrap(args.firstIndex(of: "-c:v"))
+        XCTAssertNotEqual(args[cvIndex + 1], "copy")
+    }
+
+    func testEscapeConcatPathStripsNewlinesAndEscapesSpecialChars() {
+        let escaped = FilterGraphBuilder.escapeConcatPath("/tmp/a\nb\rc\\d'e.mp4")
+        XCTAssertFalse(escaped.contains("\n"))
+        XCTAssertFalse(escaped.contains("\r"))
+        XCTAssertTrue(escaped.contains(#"\\"#))
+        XCTAssertTrue(escaped.contains(#"'\''"#))
+    }
 }

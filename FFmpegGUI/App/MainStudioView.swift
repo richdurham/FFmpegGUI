@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FFmpegCore
 
@@ -28,7 +29,7 @@ struct MainStudioView: View {
         .frame(minWidth: 960, minHeight: 640)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if appState.jobQueue.hasRunningJobs {
+                if !appState.jobQueue.activeJobs.isEmpty {
                     HStack(spacing: 6) {
                         ProgressView(value: appState.jobQueue.aggregateProgress)
                             .progressViewStyle(.circular)
@@ -52,7 +53,7 @@ struct MainStudioView: View {
             convertVM.filenameTemplate = appState.settings.batchFilenameTemplate
             syncSystemIntegrations()
         }
-        .onChange(of: appState.jobQueue.hasRunningJobs) { _, _ in
+        .onChange(of: appState.jobQueue.hasPendingOrRunningJobs) { _, _ in
             syncSystemIntegrations()
         }
         .onChange(of: appState.jobQueue.aggregateProgress) { _, _ in
@@ -81,12 +82,15 @@ struct MainStudioView: View {
                 await routeLoadOriginSpec(request.spec)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            cutTrimVM.cleanupPlayerAndProxy()
+        }
     }
 
     private func syncSystemIntegrations() {
-        let active = appState.jobQueue.hasRunningJobs
+        let active = appState.jobQueue.hasPendingOrRunningJobs
         dockProgress.update(
-            isActive: active,
+            isActive: appState.jobQueue.hasRunningJobs,
             progress: appState.jobQueue.aggregateProgress,
             enabled: appState.settings.showDockProgress
         )
@@ -96,6 +100,7 @@ struct MainStudioView: View {
     }
 
     private func routeSendToTool(_ request: SendToToolRequest) async {
+        await appState.ensureEnvironmentReady()
         switch request.workspace {
         case .convert:
             await convertVM.loadURLs(request.urls, ffprobeURL: appState.ffprobeURL)
@@ -121,6 +126,7 @@ struct MainStudioView: View {
     }
 
     private func routeLoadOriginSpec(_ spec: JobOriginSpec) async {
+        await appState.ensureEnvironmentReady()
         switch spec {
         case .convert(let convertSpec):
             await convertVM.restore(from: convertSpec, ffprobeURL: appState.ffprobeURL)

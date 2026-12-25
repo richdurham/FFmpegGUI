@@ -136,17 +136,31 @@ final class AudioViewModel {
         let preferredDir = appState.settings.preferredOutputDirectory
         let policy = appState.settings.collisionPolicy
 
+        var reservedPaths = Set(
+            appState.jobQueue.jobs
+                .filter { !$0.status.isFinished }
+                .flatMap(\.plan.outputURLs)
+                .map(\.path)
+        )
+
         for (idx, source) in sources.enumerated() {
+            let proposedURL = resolvedOutputURL(for: source, index: idx + 1, preferredDirectory: preferredDir)
+            let outputURL = OutputPathResolver.resolve(
+                proposedURL: proposedURL,
+                policy: policy,
+                fileExists: { FileManager.default.fileExists(atPath: $0.path) || reservedPaths.contains($0.path) }
+            )
+            reservedPaths.insert(outputURL.path)
             let spec = AudioOperationSpec(
                 inputURL: source.url,
-                outputURL: resolvedOutputURL(for: source, index: idx + 1, preferredDirectory: preferredDir),
+                outputURL: outputURL,
                 mode: mode,
                 audioCodec: audioCodec,
                 audioBitrate: audioBitrate.isEmpty ? nil : audioBitrate,
                 audioTrackIndex: selectedAudioTrackIndex,
                 expectedDuration: source.duration
             )
-            let plan = try ExecutionPlanner.plan(audio: spec, collisionPolicy: policy)
+            let plan = try ExecutionPlanner.plan(audio: spec, collisionPolicy: .overwrite)
             appState.enqueue(plan: plan, workspace: .audio, originSpec: .audio(spec))
         }
     }

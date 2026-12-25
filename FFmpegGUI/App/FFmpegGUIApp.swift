@@ -37,7 +37,7 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let appState, appState.jobQueue.hasRunningJobs else {
+        guard let appState, appState.jobQueue.hasPendingOrRunningJobs else {
             return .terminateNow
         }
 

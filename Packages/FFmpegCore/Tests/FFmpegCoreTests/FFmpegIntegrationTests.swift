@@ -176,6 +176,27 @@ final class FFmpegIntegrationTests: XCTestCase {
         await waitUntilFinished(gifJob)
         XCTAssertEqual(gifJob.status, .completed, gifJob.errorMessage ?? "")
         XCTAssertTrue(FileManager.default.fileExists(atPath: gifURL.path))
+
+        // 9. Video -> Frames (Every Nth Frame using -fps_mode vfr)
+        let nthFramesDir = workDir.appendingPathComponent("nth_frames", isDirectory: true)
+        try FileManager.default.createDirectory(at: nthFramesDir, withIntermediateDirectories: true)
+        let nthPlan = try ExecutionPlanner.plan(
+            videoToFrames: VideoToFramesSpec(
+                inputURL: sourceURL,
+                outputFolderURL: nthFramesDir,
+                filenamePrefix: "nth",
+                imageFormat: .png,
+                mode: .everyNthFrame,
+                everyNthFrame: 6,
+                sourceDuration: 1.0,
+                sourceFPS: 24
+            )
+        )
+        let nthJob = queue.enqueue(plan: nthPlan, workspaceTag: "Frames")
+        await waitUntilFinished(nthJob)
+        XCTAssertEqual(nthJob.status, .completed, nthJob.errorMessage ?? "")
+        let nthProbed = try await ImageSequenceProber.probeFolder(nthFramesDir)
+        XCTAssertGreaterThanOrEqual(nthProbed.totalImages, 1)
     }
 
     @MainActor

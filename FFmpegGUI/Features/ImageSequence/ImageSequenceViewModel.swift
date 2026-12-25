@@ -21,6 +21,8 @@ final class ImageSequenceViewModel {
     var imageAnalysis: ImageSequenceAnalysis?
     var excludedImageIDs: Set<String> = []
     var thumbnails: [String: NSImage] = [:]
+    private var thumbnailOrder: [String] = []
+    private let maxCachedThumbnails = 250
     var isProbingImages = false
     var imageProbeError: String?
     var sourceLabel = ""
@@ -86,7 +88,9 @@ final class ImageSequenceViewModel {
     }
 
     var imageSequenceWarnings: [MediaWarning] {
-        guard let analysis = imageAnalysis else { return [] }
+        guard !includedEntries.isEmpty else { return [] }
+        let activeAnalysis = excludedImageIDs.isEmpty ? imageAnalysis : ImageSequenceProber.buildAnalysis(from: includedEntries)
+        guard let analysis = activeAnalysis else { return [] }
         if normalizeSize { return [] }
         if !analysis.hasMixedSizes && oddDimensionFix != .none { return [] }
         return analysis.warnings
@@ -152,6 +156,12 @@ final class ImageSequenceViewModel {
 
         if let thumb {
             thumbnails[entry.id] = thumb
+            thumbnailOrder.removeAll { $0 == entry.id }
+            thumbnailOrder.append(entry.id)
+            while thumbnailOrder.count > maxCachedThumbnails {
+                let evictedID = thumbnailOrder.removeFirst()
+                thumbnails.removeValue(forKey: evictedID)
+            }
         }
     }
 
@@ -185,6 +195,7 @@ final class ImageSequenceViewModel {
         customVideoOutputURL = nil
         excludedImageIDs.removeAll()
         thumbnails.removeAll()
+        thumbnailOrder.removeAll()
         direction = .imagesToVideo
 
         do {
@@ -231,6 +242,7 @@ final class ImageSequenceViewModel {
         imageAnalysis = spec.entries.isEmpty ? nil : ImageSequenceProber.buildAnalysis(from: spec.entries)
         excludedImageIDs.removeAll()
         thumbnails.removeAll()
+        thumbnailOrder.removeAll()
         sourceLabel = "\(spec.entries.count) restored image(s)"
         timingMode = spec.timingMode
         frameRate = spec.frameRate

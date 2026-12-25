@@ -190,9 +190,8 @@ public enum FFmpegLocator {
         process.arguments = arguments
 
         let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
+        process.standardError = FileHandle.nullDevice
 
         try process.run()
         let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()

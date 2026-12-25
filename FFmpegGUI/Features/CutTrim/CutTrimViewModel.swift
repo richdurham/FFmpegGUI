@@ -146,20 +146,20 @@ final class CutTrimViewModel {
         player = newPlayer
 
         let interval = CMTime(seconds: 0.05, preferredTimescale: 600)
-        timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+        timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self, weak newPlayer] time in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, let activePlayer = newPlayer else { return }
                 let secs = time.seconds
                 if secs.isFinite {
                     self.currentTime = secs
-                    if self.loopTrimPreview && self.mode == .singleTrim && newPlayer.rate != 0 && self.trimEndSeconds > self.trimStartSeconds {
+                    if self.loopTrimPreview && self.mode == .singleTrim && activePlayer.rate != 0 && self.trimEndSeconds > self.trimStartSeconds {
                         if secs >= self.trimEndSeconds - 0.03 {
                             self.seek(to: self.trimStartSeconds)
-                            newPlayer.play()
+                            activePlayer.play()
                         }
                     }
                 }
-                self.isPlaying = (newPlayer.rate != 0)
+                self.isPlaying = (activePlayer.rate != 0)
             }
         }
 

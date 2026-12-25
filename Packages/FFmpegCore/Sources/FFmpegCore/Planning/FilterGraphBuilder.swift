@@ -52,7 +52,11 @@ public enum FilterGraphBuilder {
 
     /// Escapes a path for FFmpeg's `concat` / `ffconcat` demuxer file directive.
     public static func escapeConcatPath(_ path: String) -> String {
-        path.replacingOccurrences(of: "'", with: "'\\''")
+        path
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "'\\''")
     }
 
     public static func buildConcatFileList(urls: [URL]) -> String {

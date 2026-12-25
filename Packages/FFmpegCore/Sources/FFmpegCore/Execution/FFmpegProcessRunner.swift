@@ -139,7 +139,11 @@ public enum FFmpegProcessRunner {
 
             stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
-                guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                guard let chunk = String(data: data, encoding: .utf8) else { return }
                 let snapshots = parserBox.withLock { $0.feed(chunk) }
                 for snap in snapshots {
                     onProgress(snap)
@@ -148,7 +152,11 @@ public enum FFmpegProcessRunner {
 
             stderrPipe.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
-                guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                guard let chunk = String(data: data, encoding: .utf8) else { return }
                 let completedLines = stderrBuffer.withLock { buf -> [String] in
                     buf.append(chunk)
                     var lines: [String] = []
@@ -209,10 +217,11 @@ public enum FFmpegProcessRunner {
             }
 
             do {
-                try process.run()
                 registry.register(process, id: processID)
                 cancellation.attach(processID: processID, registry: registry)
+                try process.run()
             } catch {
+                registry.unregister(id: processID)
                 stdoutPipe.fileHandleForReading.readabilityHandler = nil
                 stderrPipe.fileHandleForReading.readabilityHandler = nil
                 continuation.resume(throwing: FFmpegExecutionError.launchFailed(error.localizedDescription))
