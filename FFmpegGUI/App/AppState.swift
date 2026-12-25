@@ -33,11 +33,23 @@ final class AppState {
     var isInspectorPresented: Bool = true
     var environmentState: FFmpegEnvironmentState = .missing(searchedPaths: FFmpegLocator.defaultFFmpegPaths)
 
+    var homebrewStatus: HomebrewStatus?
+    var isCheckingHomebrew: Bool = false
+    var isUpgradingHomebrew: Bool = false
+    var homebrewErrorMessage: String?
+    var homebrewStatusMessage: String?
+    var homebrewLogLines: [String] = []
+
     var pendingSendToTool: SendToToolRequest?
     var pendingLoadOriginSpec: LoadOriginSpecRequest?
 
     @ObservationIgnored
     private var environmentProbeTask: Task<Void, Never>?
+    @ObservationIgnored
+    private let homebrewProcessRegistry = ActiveProcessRegistry()
+    @ObservationIgnored
+    private var homebrewCancellation: ProcessCancellationToken?
+    private static let maxHomebrewLogLines = 400
 
     init(
         settings: SettingsStore = SettingsStore(),
@@ -89,6 +101,98 @@ final class AppState {
     func syncQueueSettings() {
         jobQueue.maxConcurrentJobs = settings.maxConcurrentJobs
         jobQueue.persistHistory = settings.persistJobHistory
+    }
+
+    func checkHomebrewUpdates(refreshIndex: Bool = true) async {
+        guard !isCheckingHomebrew && !isUpgradingHomebrew else { return }
+        homebrewErrorMessage = nil
+        if refreshIndex {
+            homebrewStatusMessage = nil
+        }
+        isCheckingHomebrew = true
+        defer { isCheckingHomebrew = false }
+
+        do {
+            homebrewStatus = try await HomebrewUpdater.checkForUpdate(refreshIndex: refreshIndex)
+        } catch {
+            homebrewErrorMessage = error.localizedDescription
+        }
+    }
+
+    func runHomebrewUpgradeOrInstall() async {
+        guard !isUpgradingHomebrew else { return }
+        guard !jobQueue.hasPendingOrRunningJobs else {
+            homebrewErrorMessage = "Wait for active encoding jobs to finish before updating FFmpeg."
+            return
+        }
+
+        let brewURL: URL
+        let installIfMissing: Bool
+        switch homebrewStatus {
+        case .updateAvailable(let url, _, _):
+            brewURL = url
+            installIfMissing = false
+        case .formulaNotInstalled(let url, _):
+            brewURL = url
+            installIfMissing = true
+        default:
+            return
+        }
+
+        homebrewErrorMessage = nil
+        homebrewStatusMessage = nil
+        homebrewLogLines = []
+        isUpgradingHomebrew = true
+
+        let token = ProcessCancellationToken()
+        homebrewCancellation = token
+
+        do {
+            try await HomebrewUpdater.upgradeOrInstall(
+                brewURL: brewURL,
+                installIfMissing: installIfMissing,
+                registry: homebrewProcessRegistry,
+                cancellation: token
+            ) { [weak self] line in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.homebrewLogLines.append(line)
+                    if self.homebrewLogLines.count > Self.maxHomebrewLogLines {
+                        self.homebrewLogLines.removeFirst(self.homebrewLogLines.count - Self.maxHomebrewLogLines)
+                    }
+                }
+            }
+
+            homebrewCancellation = nil
+            isUpgradingHomebrew = false
+            await refreshEnvironment()
+            await checkHomebrewUpdates(refreshIndex: false)
+            homebrewStatusMessage = installIfMissing
+                ? "FFmpeg installed successfully."
+                : "FFmpeg updated successfully."
+        } catch HomebrewUpdateError.cancelled {
+            homebrewCancellation = nil
+            isUpgradingHomebrew = false
+            homebrewStatusMessage = "Homebrew operation cancelled."
+        } catch {
+            homebrewCancellation = nil
+            isUpgradingHomebrew = false
+            homebrewErrorMessage = error.localizedDescription
+        }
+    }
+
+    func cancelHomebrewUpgrade() {
+        homebrewCancellation?.cancel()
+    }
+
+    func clearHomebrewLog() {
+        homebrewLogLines = []
+        homebrewStatusMessage = nil
+    }
+
+    func terminateHomebrewProcesses() {
+        homebrewCancellation?.cancel()
+        homebrewProcessRegistry.terminateAll()
     }
 
     func enqueue(plan: ExecutionPlan, workspace: Workspace, originSpec: JobOriginSpec? = nil) {

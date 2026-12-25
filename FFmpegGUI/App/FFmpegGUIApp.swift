@@ -37,19 +37,33 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let appState, appState.jobQueue.hasPendingOrRunningJobs else {
+        guard let appState else { return .terminateNow }
+        let hasJobs = appState.jobQueue.hasPendingOrRunningJobs
+        let isUpgrading = appState.isUpgradingHomebrew
+        guard hasJobs || isUpgrading else {
             return .terminateNow
         }
 
         let alert = NSAlert()
-        alert.messageText = "FFmpeg jobs are still running"
-        alert.informativeText = "Quitting now will stop active encodes and clean up temporary files."
+        if hasJobs && isUpgrading {
+            alert.messageText = "Encoding jobs and Homebrew update are running"
+            alert.informativeText = "Quitting now will stop active encodes and cancel the Homebrew update."
+            alert.addButton(withTitle: "Stop All & Quit")
+        } else if isUpgrading {
+            alert.messageText = "Homebrew update is in progress"
+            alert.informativeText = "Quitting now will cancel the FFmpeg update."
+            alert.addButton(withTitle: "Cancel Update & Quit")
+        } else {
+            alert.messageText = "FFmpeg jobs are still running"
+            alert.informativeText = "Quitting now will stop active encodes and clean up temporary files."
+            alert.addButton(withTitle: "Stop Jobs & Quit")
+        }
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Stop Jobs & Quit")
         alert.addButton(withTitle: "Cancel")
 
         if alert.runModal() == .alertFirstButtonReturn {
             appState.jobQueue.terminateAllActiveProcesses()
+            appState.terminateHomebrewProcesses()
             return .terminateNow
         }
         return .terminateCancel
@@ -57,6 +71,7 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         appState?.jobQueue.terminateAllActiveProcesses()
+        appState?.terminateHomebrewProcesses()
         NSApp.dockTile.contentView = nil
         NSApp.dockTile.display()
     }

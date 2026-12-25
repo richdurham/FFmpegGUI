@@ -21,7 +21,7 @@ struct SettingsView: View {
                     Label("Presets", systemImage: "star")
                 }
         }
-        .frame(width: 580, height: 470)
+        .frame(width: 580, height: 540)
         .padding()
     }
 
@@ -44,6 +44,8 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            homebrewUpdatesSection
 
             Section("Custom Binary Overrides (Optional)") {
                 HStack {
@@ -76,6 +78,156 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task {
+            if appState.homebrewStatus == nil && !appState.isCheckingHomebrew {
+                await appState.checkHomebrewUpdates(refreshIndex: false)
+            }
+        }
+    }
+
+    private var homebrewUpdatesSection: some View {
+        Section("Homebrew Updates") {
+            homebrewStatusRow
+
+            HStack(spacing: 10) {
+                Button("Check for Updates") {
+                    Task { await appState.checkHomebrewUpdates(refreshIndex: true) }
+                }
+                .disabled(appState.isCheckingHomebrew || appState.isUpgradingHomebrew)
+
+                switch appState.homebrewStatus {
+                case .updateAvailable:
+                    Button("Upgrade via Homebrew") {
+                        Task { await appState.runHomebrewUpgradeOrInstall() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(
+                        appState.isUpgradingHomebrew ||
+                        appState.isCheckingHomebrew ||
+                        appState.jobQueue.hasPendingOrRunningJobs
+                    )
+                case .formulaNotInstalled:
+                    Button("Install via Homebrew") {
+                        Task { await appState.runHomebrewUpgradeOrInstall() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(
+                        appState.isUpgradingHomebrew ||
+                        appState.isCheckingHomebrew ||
+                        appState.jobQueue.hasPendingOrRunningJobs
+                    )
+                default:
+                    EmptyView()
+                }
+
+                if appState.isUpgradingHomebrew {
+                    ProgressView()
+                        .controlSize(.small)
+                    Button("Cancel", role: .destructive) {
+                        appState.cancelHomebrewUpgrade()
+                    }
+                }
+
+                Spacer()
+
+                if !appState.homebrewLogLines.isEmpty && !appState.isUpgradingHomebrew {
+                    Button("Clear Log") {
+                        appState.clearHomebrewLog()
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            if appState.jobQueue.hasPendingOrRunningJobs {
+                Text("Finish or cancel active encoding jobs before updating FFmpeg.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if !appState.settings.customFFmpegPath.isEmpty {
+                Text("Custom FFmpeg override is active below; Homebrew updates Homebrew's binary.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let statusMessage = appState.homebrewStatusMessage {
+                Text(statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
+
+            if let errorMessage = appState.homebrewErrorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            if !appState.homebrewLogLines.isEmpty {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(appState.homebrewLogLines.enumerated()), id: \.offset) { index, line in
+                                Text(line)
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(index)
+                            }
+                        }
+                        .padding(6)
+                    }
+                    .frame(height: 130)
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                    )
+                    .onChange(of: appState.homebrewLogLines.count) { _, newCount in
+                        if newCount > 0 {
+                            withAnimation(.easeOut(duration: 0.12)) {
+                                proxy.scrollTo(newCount - 1, anchor: .bottom)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homebrewStatusRow: some View {
+        if appState.isCheckingHomebrew {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Checking Homebrew…")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            switch appState.homebrewStatus {
+            case .none:
+                Text("Not checked yet")
+                    .foregroundStyle(.secondary)
+            case .notInstalled:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Homebrew not found", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Text("Install Homebrew from brew.sh to update FFmpeg from Settings.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            case .formulaNotInstalled(_, let latest):
+                Label("FFmpeg is not installed via Homebrew (latest: \(latest))", systemImage: "arrow.down.circle")
+                    .foregroundStyle(.secondary)
+            case .upToDate(_, let installed, _):
+                Label("Up to date (Homebrew \(installed))", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case .updateAvailable(_, let installed, let latest):
+                Label("Update available: \(installed) → \(latest)", systemImage: "arrow.up.circle.fill")
+                    .foregroundStyle(.blue)
+            }
+        }
     }
 
     private var queueOutputTab: some View {

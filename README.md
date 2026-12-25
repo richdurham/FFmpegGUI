@@ -1,4 +1,4 @@
-# FFmpegGUI for macOS (v2.1)
+# FFmpegGUI for macOS (v2.2)
 
 A native **macOS 15+ (Sequoia)** Media Studio built with Swift 6, SwiftUI, and a decoupled `FFmpegCore` engine. Designed around drag-and-drop workflows, Apple Silicon VideoToolbox hardware acceleration, actionable fix banners, live FFmpeg command previews, and a non-blocking background job queue.
 
@@ -26,6 +26,7 @@ A native **macOS 15+ (Sequoia)** Media Studio built with Swift 6, SwiftUI, and a
 - **Live Job Queue & macOS Integration (`⌘,`)**
   - Parallel background queue (`1–4` jobs) with real `-progress` percentage, speed, FPS, ETA, **before/after size savings**, **Quick Look preview**, **drag-out** to Finder/Slack, **1-click Send to Tool…** chaining, **Load Settings Back into Tool**, and persistent history across restarts.
   - Live progress bar on the Dock icon, automatic sleep prevention during encodes, and Finder **Open With** / Dock-drop routing.
+  - Built-in **Homebrew Updates** checker and 1-click FFmpeg install/upgrade in **Settings → FFmpeg** with live output log, cancel support, and automatic capability refresh.
 
 ## Requirements
 
