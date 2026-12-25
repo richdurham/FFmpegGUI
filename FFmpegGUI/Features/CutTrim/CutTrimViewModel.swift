@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import Observation
@@ -14,6 +15,8 @@ final class CutTrimViewModel {
     var isPlaying = false
     var currentTime: Double = 0
     var duration: Double = 0
+    var timelineThumbnails: [NSImage] = []
+    var loopTrimPreview = false
 
     var isGeneratingProxy = false
     var proxyProgress: Double = 0
@@ -21,6 +24,7 @@ final class CutTrimViewModel {
     private var proxyURL: URL?
     private var proxyCancellation: ProcessCancellationToken?
     private var timeObserverToken: Any?
+    private var thumbnailTask: Task<Void, Never>?
 
     var mode: CutMode = .singleTrim
     var accuracy: CutAccuracy = .fastCopy
@@ -80,6 +84,21 @@ final class CutTrimViewModel {
         }
     }
 
+    func restore(from spec: CutTrimSpec, ffprobeURL: URL?, ffmpegURL: URL?) async {
+        if FileManager.default.fileExists(atPath: spec.inputURL.path) {
+            await loadFile(spec.inputURL, ffprobeURL: ffprobeURL, ffmpegURL: ffmpegURL)
+        }
+        mode = spec.mode
+        accuracy = spec.accuracy
+        trimStartSeconds = spec.trimRange.startSeconds
+        trimEndSeconds = spec.trimRange.endSeconds
+        segments = spec.segments
+        exportSeparately = spec.exportSeparately
+        useHardwareAcceleration = spec.useHardwareAcceleration
+        qualityCRF = spec.qualityCRF
+        customOutputURL = spec.outputURL
+    }
+
     private func generateAndLoadProxy(for inputURL: URL, duration: Double?, ffmpegURL: URL) async {
         let targetProxyURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("ffmpeggui_proxy_\(UUID().uuidString).mp4")
@@ -133,8 +152,50 @@ final class CutTrimViewModel {
                 let secs = time.seconds
                 if secs.isFinite {
                     self.currentTime = secs
+                    if self.loopTrimPreview && self.mode == .singleTrim && newPlayer.rate != 0 && self.trimEndSeconds > self.trimStartSeconds {
+                        if secs >= self.trimEndSeconds - 0.03 {
+                            self.seek(to: self.trimStartSeconds)
+                            newPlayer.play()
+                        }
+                    }
                 }
                 self.isPlaying = (newPlayer.rate != 0)
+            }
+        }
+
+        generateFilmstrip(for: url)
+    }
+
+    private func generateFilmstrip(for url: URL, count: Int = 12) {
+        thumbnailTask?.cancel()
+        timelineThumbnails = []
+
+        thumbnailTask = Task { [weak self] in
+            let asset = AVURLAsset(url: url)
+            guard let cmDuration = try? await asset.load(.duration) else { return }
+            let totalSeconds = cmDuration.seconds
+            guard totalSeconds.isFinite, totalSeconds > 0.1 else { return }
+
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 180, height: 96)
+            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)
+            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.5, preferredTimescale: 600)
+
+            var images: [NSImage] = []
+            for idx in 0..<count {
+                if Task.isCancelled { return }
+                let fraction = (Double(idx) + 0.5) / Double(count)
+                let time = CMTime(seconds: totalSeconds * fraction, preferredTimescale: 600)
+                if let result = try? await generator.image(at: time) {
+                    images.append(NSImage(cgImage: result.image, size: NSSize(width: result.image.width, height: result.image.height)))
+                }
+            }
+
+            if !Task.isCancelled {
+                await MainActor.run {
+                    self?.timelineThumbnails = images
+                }
             }
         }
     }
@@ -150,6 +211,9 @@ final class CutTrimViewModel {
     }
 
     private func cleanupPlayerOnly() {
+        thumbnailTask?.cancel()
+        thumbnailTask = nil
+        timelineThumbnails = []
         if let token = timeObserverToken, let player {
             player.removeTimeObserver(token)
         }
@@ -166,7 +230,19 @@ final class CutTrimViewModel {
             player.pause()
             isPlaying = false
         } else {
+            if loopTrimPreview && mode == .singleTrim && (currentTime < trimStartSeconds || currentTime >= trimEndSeconds - 0.05) {
+                seek(to: trimStartSeconds)
+            }
             player.play()
+            isPlaying = true
+        }
+    }
+
+    func toggleLoopTrimPreview() {
+        loopTrimPreview.toggle()
+        if loopTrimPreview && mode == .singleTrim {
+            seek(to: trimStartSeconds)
+            player?.play()
             isPlaying = true
         }
     }
@@ -199,6 +275,18 @@ final class CutTrimViewModel {
     func markOut() {
         let clamped = max(min(duration, currentTime), trimStartSeconds + 0.05)
         trimEndSeconds = clamped
+    }
+
+    func applyTrimStartText(_ raw: String) {
+        guard let parsed = ArgumentTokenizer.parseTimecode(raw) else { return }
+        trimStartSeconds = min(max(0, parsed), max(0, trimEndSeconds - 0.05))
+        seek(to: trimStartSeconds)
+    }
+
+    func applyTrimEndText(_ raw: String) {
+        guard let parsed = ArgumentTokenizer.parseTimecode(raw) else { return }
+        trimEndSeconds = max(min(duration, parsed), trimStartSeconds + 0.05)
+        seek(to: trimEndSeconds)
     }
 
     func addSegmentAtPlayhead() {
@@ -253,7 +341,7 @@ final class CutTrimViewModel {
             capabilities: appState.capabilities,
             collisionPolicy: appState.settings.collisionPolicy
         )
-        appState.enqueue(plan: plan, workspace: .cutTrim)
+        appState.enqueue(plan: plan, workspace: .cutTrim, originSpec: .cutTrim(spec))
     }
 
     private func makeSpec(mediaInfo: MediaInfo, outputURL: URL) -> CutTrimSpec {

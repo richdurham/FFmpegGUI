@@ -15,6 +15,7 @@ public enum FixActionKind: Sendable, Equatable, Codable {
     case stretchToSize(width: Int, height: Int)
     case enableMergeNormalization(width: Int, height: Int, fitMode: ResizeFitMode)
     case reduceFrameExtractFPS(Double)
+    case downscaleToHeight(Int)
 }
 
 /// A user-facing button displayed inside a `FixBannerView`.

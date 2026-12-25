@@ -1,7 +1,8 @@
+import AppKit
 import SwiftUI
 import FFmpegCore
 
-/// Visual timeline scrubber with draggable trim handles, segment highlights, and playhead.
+/// Visual timeline scrubber with optional filmstrip thumbnails, draggable trim handles, segment highlights, and playhead.
 struct InteractiveTimelineView: View {
     let duration: Double
     @Binding var currentTime: Double
@@ -9,9 +10,11 @@ struct InteractiveTimelineView: View {
     @Binding var trimEnd: Double
     let mode: CutMode
     let segments: [TimeSegment]
+    let thumbnails: [NSImage]
     let onSeek: (Double) -> Void
 
     private let handleWidth: CGFloat = 12
+    private let trackHeight: CGFloat = 46
 
     var body: some View {
         VStack(spacing: 6) {
@@ -20,23 +23,47 @@ struct InteractiveTimelineView: View {
                 let safeDuration = max(0.1, duration)
 
                 ZStack(alignment: .leading) {
-                    // Track background
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.secondary.opacity(0.18))
-                        .frame(height: 36)
+                    // Track background + filmstrip thumbnails
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.secondary.opacity(0.18))
+
+                        if !thumbnails.isEmpty {
+                            HStack(spacing: 0) {
+                                ForEach(Array(thumbnails.enumerated()), id: \.offset) { _, image in
+                                    Image(nsImage: image)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                        .frame(width: trackWidth / CGFloat(thumbnails.count), height: trackHeight)
+                                        .clipped()
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                    .frame(height: trackHeight)
 
                     if mode == .singleTrim {
                         let startX = CGFloat(trimStart / safeDuration) * trackWidth
                         let endX = CGFloat(trimEnd / safeDuration) * trackWidth
 
-                        // Active kept range
+                        // Dim excluded left/right regions for immediate visual clarity
+                        if startX > 0 {
+                            Rectangle()
+                                .fill(Color.black.opacity(0.5))
+                                .frame(width: startX, height: trackHeight)
+                        }
+                        if endX < trackWidth {
+                            Rectangle()
+                                .fill(Color.black.opacity(0.5))
+                                .frame(width: max(0, trackWidth - endX), height: trackHeight)
+                                .offset(x: endX)
+                        }
+
+                        // Active kept range frame
                         RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.accentColor.opacity(0.28))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
-                            )
-                            .frame(width: max(4, endX - startX), height: 36)
+                            .strokeBorder(Color.accentColor, lineWidth: 2)
+                            .frame(width: max(4, endX - startX), height: trackHeight)
                             .offset(x: startX)
 
                         // Left handle
@@ -74,9 +101,9 @@ struct InteractiveTimelineView: View {
                                 .fill(segColor.opacity(0.35))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 4)
-                                        .strokeBorder(segColor, lineWidth: 1)
+                                        .strokeBorder(segColor, lineWidth: 1.5)
                                 )
-                                .frame(width: max(3, ex - sx), height: 32)
+                                .frame(width: max(3, ex - sx), height: trackHeight - 4)
                                 .offset(x: sx)
                         }
                     }
@@ -85,8 +112,8 @@ struct InteractiveTimelineView: View {
                     let playX = CGFloat(min(max(0, currentTime / safeDuration), 1)) * trackWidth
                     Rectangle()
                         .fill(Color.white)
-                        .frame(width: 2, height: 44)
-                        .shadow(color: .black.opacity(0.5), radius: 1)
+                        .frame(width: 2, height: trackHeight + 8)
+                        .shadow(color: .black.opacity(0.6), radius: 1.5)
                         .offset(x: min(max(0, playX - 1), trackWidth - 2))
                 }
                 .contentShape(Rectangle())
@@ -98,7 +125,7 @@ struct InteractiveTimelineView: View {
                         }
                 )
             }
-            .frame(height: 44)
+            .frame(height: trackHeight + 8)
 
             HStack {
                 Text(ArgumentTokenizer.formatTimecode(currentTime))
@@ -124,11 +151,11 @@ struct InteractiveTimelineView: View {
     private func trimHandle(color: Color) -> some View {
         RoundedRectangle(cornerRadius: 3)
             .fill(color)
-            .frame(width: handleWidth, height: 38)
+            .frame(width: handleWidth, height: trackHeight + 2)
             .overlay(
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(Color.white.opacity(0.85))
-                    .frame(width: 2, height: 18)
+                    .fill(Color.white.opacity(0.9))
+                    .frame(width: 2, height: 20)
             )
     }
 }

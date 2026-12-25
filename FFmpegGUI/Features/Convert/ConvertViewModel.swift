@@ -2,6 +2,14 @@ import Foundation
 import Observation
 import FFmpegCore
 
+enum ConvertQualityInputMode: String, CaseIterable, Identifiable {
+    case crf = "Quality (CRF)"
+    case bitrate = "Target Bitrate"
+    case targetSize = "Fit Under Size"
+
+    var id: String { rawValue }
+}
+
 @MainActor
 @Observable
 final class ConvertViewModel {
@@ -14,11 +22,14 @@ final class ConvertViewModel {
     var videoCodec: VideoCodecOption = .h264
     var audioCodec: AudioCodecOption = .aac
     var useHardwareAcceleration = true
-    var useTargetBitrate = false
+    var qualityInputMode: ConvertQualityInputMode = .crf
     var qualityCRF: Int = 22
     var targetVideoBitrate: String = "4M"
+    var targetSizePreset: TargetSizePreset = .discord8MB
+    var customTargetSizeMB: Double = 15.0
     var softwarePreset: SoftwareEncodingPreset = .medium
     var audioBitrate: String = "192k"
+    var filenameTemplate: String = FilenameTemplateEngine.defaultConvertTemplate
 
     var resizeEnabled = false
     var targetWidthText = ""
@@ -39,19 +50,54 @@ final class ConvertViewModel {
     var isBatchMode: Bool { sources.count > 1 }
     var primarySource: MediaInfo? { sources.first }
 
+    var effectiveTargetSizeMB: Double {
+        targetSizePreset.megabytes ?? max(0.5, customTargetSizeMB)
+    }
+
+    var targetSizeCalculation: TargetSizeCalculation? {
+        guard qualityInputMode == .targetSize,
+              !container.isAudioOnly,
+              videoCodec != .copy,
+              let source = primarySource,
+              let duration = source.duration else {
+            return nil
+        }
+        let targetH = resizeEnabled ? Int(targetHeightText) : source.primaryVideo?.height
+        let targetW = resizeEnabled ? Int(targetWidthText) : source.primaryVideo?.width
+        return TargetSizeCalculator.calculate(
+            targetMegabytes: effectiveTargetSizeMB,
+            durationSeconds: duration,
+            sourceWidth: targetW,
+            sourceHeight: targetH,
+            hasAudio: source.hasAudio && audioCodec != .none
+        )
+    }
+
     var warnings: [MediaWarning] {
         guard let primarySource, !container.isAudioOnly else { return [] }
-        return MediaProber.warningsForConvert(
+        var list = MediaProber.warningsForConvert(
             media: primarySource,
             videoCodec: videoCodec,
             resizeEnabled: resizeEnabled,
             oddFix: oddDimensionFix
         )
+        if let calcWarning = targetSizeCalculation?.warning {
+            list.append(calcWarning)
+        }
+        return list
+    }
+
+    var batchFilenamePreview: String? {
+        guard let source = primarySource else { return nil }
+        return templateOutputURL(for: source, index: 1, directory: source.url.deletingLastPathComponent()).lastPathComponent
     }
 
     func resolvedOutputPathDisplay(preferredDirectory: URL?) -> String {
         if isBatchMode {
             if let folder = batchOutputFolderURL ?? preferredDirectory ?? sources.first?.url.deletingLastPathComponent() {
+                if let preview = batchFilenamePreview {
+                    return "\(folder.path)/\(preview) (+\(sources.count - 1) more)"
+                }
                 return "\(folder.path) (\(sources.count) files)"
             }
             return ""
@@ -64,11 +110,27 @@ final class ConvertViewModel {
             return customOutputURL.deletingPathExtension().appendingPathExtension(container.rawValue)
         }
         guard let source = primarySource else { return nil }
-        return OutputPathResolver.suggestedOutputURL(
-            for: source.url,
-            suffix: "converted",
+        let dir = preferredDirectory ?? source.url.deletingLastPathComponent()
+        return templateOutputURL(for: source, index: 1, directory: dir)
+    }
+
+    func templateOutputURL(for source: MediaInfo, index: Int, directory: URL) -> URL {
+        let outW = resizeEnabled ? Int(targetWidthText) : source.primaryVideo?.width
+        let outH = resizeEnabled ? Int(targetHeightText) : source.primaryVideo?.height
+        let outFPS = Double(frameRateText) ?? source.primaryVideo?.frameRate
+        let context = FilenameTemplateContext(
+            originalName: source.url.deletingPathExtension().lastPathComponent,
+            codec: container.isAudioOnly ? audioCodec.ffmpegEncoder : videoCodec.rawValue,
+            width: outW,
+            height: outH,
+            fps: outFPS,
+            index: index
+        )
+        return FilenameTemplateEngine.resolveOutputURL(
+            template: filenameTemplate,
+            context: context,
             extension: container.rawValue,
-            preferredFolder: preferredDirectory
+            directory: directory
         )
     }
 
@@ -106,6 +168,41 @@ final class ConvertViewModel {
             }
         }
         isProbing = false
+    }
+
+    func restore(from spec: ConvertSpec, ffprobeURL: URL?) async {
+        container = spec.container
+        videoCodec = spec.videoCodec
+        audioCodec = spec.audioCodec
+        useHardwareAcceleration = spec.useHardwareAcceleration
+        switch spec.quality {
+        case .crf(let crf):
+            qualityInputMode = .crf
+            qualityCRF = crf
+        case .bitrate(let br):
+            qualityInputMode = .bitrate
+            targetVideoBitrate = br
+        }
+        softwarePreset = spec.softwarePreset
+        audioBitrate = spec.audioBitrate ?? ""
+        resizeEnabled = spec.resizeEnabled
+        targetWidthText = spec.targetWidth.map(String.init) ?? ""
+        targetHeightText = spec.targetHeight.map(String.init) ?? ""
+        fitMode = spec.fitMode
+        padColor = spec.padColor
+        scaleAlgorithm = spec.scaleAlgorithm
+        oddDimensionFix = spec.oddDimensionFix
+        transform = spec.transform
+        frameRateText = spec.frameRateOverride.map { String(format: "%.2g", $0) } ?? ""
+        fastStart = spec.fastStart
+        customExtraArgs = spec.customExtraArgs
+        customOutputURL = spec.outputURL
+        selectedPresetID = nil
+
+        if FileManager.default.fileExists(atPath: spec.inputURL.path) {
+            await loadURLs([spec.inputURL], ffprobeURL: ffprobeURL)
+            customOutputURL = spec.outputURL
+        }
     }
 
     func removeSource(_ info: MediaInfo) {
@@ -158,6 +255,17 @@ final class ConvertViewModel {
             oddDimensionFix = .crop1px
         case .padToEven:
             oddDimensionFix = .pad1px
+        case .downscaleToHeight(let h):
+            resizeEnabled = true
+            lockAspectRatio = true
+            if let video = primarySource?.primaryVideo, video.height > 0 {
+                let rawW = Int((Double(h) * video.aspectRatio).rounded())
+                let evenW = max(2, rawW - (rawW % 2))
+                targetWidthText = "\(evenW)"
+            } else {
+                targetWidthText = ""
+            }
+            targetHeightText = "\(h)"
         default:
             break
         }
@@ -172,10 +280,10 @@ final class ConvertViewModel {
         useHardwareAcceleration = s.useHardwareAcceleration
         switch s.quality {
         case .crf(let value):
-            useTargetBitrate = false
+            qualityInputMode = .crf
             qualityCRF = value
         case .bitrate(let value):
-            useTargetBitrate = true
+            qualityInputMode = .bitrate
             targetVideoBitrate = value
         }
         softwarePreset = s.softwarePreset
@@ -191,12 +299,18 @@ final class ConvertViewModel {
     }
 
     func makePresetSettings() -> ConvertPresetSettings {
-        ConvertPresetSettings(
+        let quality: QualityMode
+        switch qualityInputMode {
+        case .crf: quality = .crf(qualityCRF)
+        case .bitrate: quality = .bitrate(targetVideoBitrate)
+        case .targetSize: quality = .bitrate(targetSizeCalculation?.videoBitrateArgument ?? targetVideoBitrate)
+        }
+        return ConvertPresetSettings(
             container: container,
             videoCodec: videoCodec,
             audioCodec: audioCodec,
             useHardwareAcceleration: useHardwareAcceleration,
-            quality: useTargetBitrate ? .bitrate(targetVideoBitrate) : .crf(qualityCRF),
+            quality: quality,
             softwarePreset: softwarePreset,
             audioBitrate: audioBitrate.isEmpty ? nil : audioBitrate,
             resizeEnabled: resizeEnabled,
@@ -236,21 +350,16 @@ final class ConvertViewModel {
         let policy = appState.settings.collisionPolicy
 
         if isBatchMode {
-            let targetDir = batchOutputFolderURL ?? preferredDir
-            for source in sources {
-                let outputURL = OutputPathResolver.suggestedOutputURL(
-                    for: source.url,
-                    suffix: "converted",
-                    extension: container.rawValue,
-                    preferredFolder: targetDir
-                )
+            for (idx, source) in sources.enumerated() {
+                let targetDir = batchOutputFolderURL ?? preferredDir ?? source.url.deletingLastPathComponent()
+                let outputURL = templateOutputURL(for: source, index: idx + 1, directory: targetDir)
                 let spec = makeSpec(for: source, outputURL: outputURL)
                 let plan = try ExecutionPlanner.plan(
                     convert: spec,
                     capabilities: appState.capabilities,
                     collisionPolicy: policy
                 )
-                appState.enqueue(plan: plan, workspace: .convert)
+                appState.enqueue(plan: plan, workspace: .convert, originSpec: .convert(spec))
             }
         } else if let source = primarySource,
                   let outputURL = resolvedSingleOutputURL(preferredDirectory: preferredDir) {
@@ -260,21 +369,47 @@ final class ConvertViewModel {
                 capabilities: appState.capabilities,
                 collisionPolicy: policy
             )
-            appState.enqueue(plan: plan, workspace: .convert)
+            appState.enqueue(plan: plan, workspace: .convert, originSpec: .convert(spec))
         }
     }
 
     private func makeSpec(for source: MediaInfo, outputURL: URL) -> ConvertSpec {
-        ConvertSpec(
+        let resolvedQuality: QualityMode
+        var resolvedAudioBitrate = audioBitrate.isEmpty ? nil : audioBitrate
+
+        switch qualityInputMode {
+        case .crf:
+            resolvedQuality = .crf(qualityCRF)
+        case .bitrate:
+            resolvedQuality = .bitrate(targetVideoBitrate)
+        case .targetSize:
+            if let duration = source.duration,
+               let calc = TargetSizeCalculator.calculate(
+                   targetMegabytes: effectiveTargetSizeMB,
+                   durationSeconds: duration,
+                   sourceWidth: resizeEnabled ? Int(targetWidthText) : source.primaryVideo?.width,
+                   sourceHeight: resizeEnabled ? Int(targetHeightText) : source.primaryVideo?.height,
+                   hasAudio: source.hasAudio && audioCodec != .none
+               ) {
+                resolvedQuality = .bitrate(calc.videoBitrateArgument)
+                if source.hasAudio && audioCodec != .none && audioCodec.supportsBitrate {
+                    resolvedAudioBitrate = calc.audioBitrateArgument
+                }
+            } else {
+                resolvedQuality = .bitrate(targetVideoBitrate)
+            }
+        }
+
+        return ConvertSpec(
             inputURL: source.url,
             outputURL: outputURL,
             container: container,
             videoCodec: videoCodec,
             audioCodec: audioCodec,
             useHardwareAcceleration: useHardwareAcceleration,
-            quality: useTargetBitrate ? .bitrate(targetVideoBitrate) : .crf(qualityCRF),
+            quality: resolvedQuality,
             softwarePreset: softwarePreset,
-            audioBitrate: audioBitrate.isEmpty ? nil : audioBitrate,
+            audioBitrate: resolvedAudioBitrate,
             resizeEnabled: resizeEnabled,
             targetWidth: Int(targetWidthText),
             targetHeight: Int(targetHeightText),

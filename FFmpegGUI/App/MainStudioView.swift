@@ -12,6 +12,9 @@ struct MainStudioView: View {
     @State private var imageSequenceVM = ImageSequenceViewModel()
     @State private var gifMakerVM = GifMakerViewModel()
 
+    @State private var dockProgress = DockProgressRenderer()
+    @State private var sleepPrevention = SleepPreventionManager()
+
     var body: some View {
         NavigationSplitView {
             sidebar
@@ -19,8 +22,8 @@ struct MainStudioView: View {
             detailContent
         }
         .inspector(isPresented: $appState.isInspectorPresented) {
-            JobQueueInspectorView(jobQueue: appState.jobQueue)
-                .inspectorColumnWidth(min: 280, ideal: 330, max: 440)
+            JobQueueInspectorView(appState: appState, jobQueue: appState.jobQueue)
+                .inspectorColumnWidth(min: 290, ideal: 340, max: 450)
         }
         .frame(minWidth: 960, minHeight: 640)
         .toolbar {
@@ -44,6 +47,95 @@ struct MainStudioView: View {
                 }
                 .help("Toggle Job Queue Inspector")
             }
+        }
+        .onAppear {
+            convertVM.filenameTemplate = appState.settings.batchFilenameTemplate
+            syncSystemIntegrations()
+        }
+        .onChange(of: appState.jobQueue.hasRunningJobs) { _, _ in
+            syncSystemIntegrations()
+        }
+        .onChange(of: appState.jobQueue.aggregateProgress) { _, _ in
+            syncSystemIntegrations()
+        }
+        .onChange(of: appState.settings.showDockProgress) { _, _ in
+            syncSystemIntegrations()
+        }
+        .onChange(of: appState.settings.preventSleepWhileEncoding) { _, _ in
+            syncSystemIntegrations()
+        }
+        .onChange(of: appState.settings.batchFilenameTemplate) { _, newValue in
+            convertVM.filenameTemplate = newValue
+        }
+        .onChange(of: appState.pendingSendToTool) { _, request in
+            guard let request else { return }
+            appState.pendingSendToTool = nil
+            Task {
+                await routeSendToTool(request)
+            }
+        }
+        .onChange(of: appState.pendingLoadOriginSpec) { _, request in
+            guard let request else { return }
+            appState.pendingLoadOriginSpec = nil
+            Task {
+                await routeLoadOriginSpec(request.spec)
+            }
+        }
+    }
+
+    private func syncSystemIntegrations() {
+        let active = appState.jobQueue.hasRunningJobs
+        dockProgress.update(
+            isActive: active,
+            progress: appState.jobQueue.aggregateProgress,
+            enabled: appState.settings.showDockProgress
+        )
+        sleepPrevention.update(
+            shouldPreventSleep: active && appState.settings.preventSleepWhileEncoding
+        )
+    }
+
+    private func routeSendToTool(_ request: SendToToolRequest) async {
+        switch request.workspace {
+        case .convert:
+            await convertVM.loadURLs(request.urls, ffprobeURL: appState.ffprobeURL)
+        case .cutTrim:
+            if let first = request.urls.first {
+                await cutTrimVM.loadFile(first, ffprobeURL: appState.ffprobeURL, ffmpegURL: appState.ffmpegURL)
+            }
+        case .merge:
+            await mergeVM.addURLs(request.urls, ffprobeURL: appState.ffprobeURL)
+        case .audio:
+            await audioVM.loadURLs(request.urls, ffprobeURL: appState.ffprobeURL)
+        case .imageSequence:
+            if request.forceVideoToImages, let first = request.urls.first {
+                await imageSequenceVM.loadSourceVideo(first, ffprobeURL: appState.ffprobeURL)
+            } else {
+                await imageSequenceVM.loadImageInputs(request.urls)
+            }
+        case .gifMaker:
+            if let first = request.urls.first {
+                await gifMakerVM.loadFile(first, ffprobeURL: appState.ffprobeURL)
+            }
+        }
+    }
+
+    private func routeLoadOriginSpec(_ spec: JobOriginSpec) async {
+        switch spec {
+        case .convert(let convertSpec):
+            await convertVM.restore(from: convertSpec, ffprobeURL: appState.ffprobeURL)
+        case .cutTrim(let cutSpec):
+            await cutTrimVM.restore(from: cutSpec, ffprobeURL: appState.ffprobeURL, ffmpegURL: appState.ffmpegURL)
+        case .merge(let mergeSpec):
+            mergeVM.restore(from: mergeSpec)
+        case .audio(let audioSpec):
+            await audioVM.restore(from: audioSpec, ffprobeURL: appState.ffprobeURL)
+        case .imageToVideo(let imgSpec):
+            imageSequenceVM.restore(from: imgSpec)
+        case .videoToFrames(let framesSpec):
+            await imageSequenceVM.restore(from: framesSpec, ffprobeURL: appState.ffprobeURL)
+        case .animatedLoop(let gifSpec):
+            await gifMakerVM.restore(from: gifSpec, ffprobeURL: appState.ffprobeURL)
         }
     }
 

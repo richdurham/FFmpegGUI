@@ -36,11 +36,36 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertTrue(plan.combinedDisplayCommand.contains("crop=trunc(iw/2)*2:trunc(ih/2)*2"))
     }
 
-    func testImageSequenceViewModelAppliesFitPadFix() throws {
+    func testConvertTargetSizeDownscaleFixAndFilenameTemplate() throws {
+        let vm = ConvertViewModel()
+        let media = MediaInfo(
+            url: URL(fileURLWithPath: "/tmp/long_clip.mp4"),
+            formatName: "mp4",
+            duration: 120.0,
+            fileSize: 50_000_000,
+            videoStreams: [VideoStreamInfo(index: 0, codecName: "h264", width: 1920, height: 1080, frameRate: 30)],
+            audioStreams: [AudioStreamInfo(index: 1, audioTrackIndex: 0, codecName: "aac")]
+        )
+        vm.sources = [media]
+        vm.qualityInputMode = .targetSize
+        vm.targetSizePreset = .discord8MB
+        vm.filenameTemplate = "{name}_{height}p"
+
+        let calcWarning = try XCTUnwrap(vm.targetSizeCalculation?.warning)
+        let fix = try XCTUnwrap(calcWarning.actions.first)
+        vm.applyFix(fix)
+
+        XCTAssertTrue(vm.resizeEnabled)
+        XCTAssertEqual(vm.targetHeightText, "480")
+        XCTAssertEqual(vm.batchFilenamePreview, "long_clip_480p.mp4")
+    }
+
+    func testImageSequenceViewModelAppliesFitPadFixAndExcludesFrames() throws {
         let vm = ImageSequenceViewModel()
         let entries = [
             ImageFileEntry(url: URL(fileURLWithPath: "/tmp/01.png"), width: 1280, height: 720, hasAlpha: false, fileSize: 100),
-            ImageFileEntry(url: URL(fileURLWithPath: "/tmp/02.png"), width: 800, height: 600, hasAlpha: false, fileSize: 100)
+            ImageFileEntry(url: URL(fileURLWithPath: "/tmp/02.png"), width: 801, height: 600, hasAlpha: false, fileSize: 100),
+            ImageFileEntry(url: URL(fileURLWithPath: "/tmp/03.png"), width: 1280, height: 720, hasAlpha: false, fileSize: 100)
         ]
         vm.imageAnalysis = ImageSequenceProber.buildAnalysis(from: entries)
         XCTAssertEqual(vm.imageSequenceWarnings.count, 1)
@@ -52,6 +77,11 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(vm.targetWidthText, "1280")
         XCTAssertEqual(vm.targetHeightText, "720")
         XCTAssertTrue(vm.imageSequenceWarnings.isEmpty)
+
+        vm.excludeOddSizedFrames()
+        XCTAssertEqual(vm.includedEntries.count, 2)
+        vm.frameRate = 2
+        XCTAssertEqual(vm.estimatedOutputDurationSeconds, 1.0, accuracy: 0.001)
     }
 
     func testMergeViewModelAppliesNormalizationFix() {

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-public enum JobStatus: String, Sendable, Equatable {
+public enum JobStatus: String, Codable, Sendable, Equatable {
     case queued
     case running
     case completed
@@ -27,6 +27,7 @@ public final class FFmpegJob: Identifiable {
     public let workspaceTag: String
     public let plan: ExecutionPlan
     public let createdAt: Date
+    public let originSpec: JobOriginSpec?
 
     public var status: JobStatus = .queued
     public var progress: Double = 0.0
@@ -39,6 +40,9 @@ public final class FFmpegJob: Identifiable {
     public var startedAt: Date?
     public var finishedAt: Date?
     public var logLines: [String] = []
+    public var inputFileSizeBytes: Int64?
+    public var outputFileSizeBytes: Int64?
+    public let isRestoredHistory: Bool
 
     @ObservationIgnored
     var cancellationToken = ProcessCancellationToken()
@@ -50,17 +54,88 @@ public final class FFmpegJob: Identifiable {
         id: UUID = UUID(),
         workspaceTag: String,
         plan: ExecutionPlan,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        originSpec: JobOriginSpec? = nil,
+        inputFileSizeBytes: Int64? = nil
     ) {
         self.id = id
         self.title = plan.title
         self.workspaceTag = workspaceTag
         self.plan = plan
         self.createdAt = createdAt
+        self.originSpec = originSpec
+        self.inputFileSizeBytes = inputFileSizeBytes
+        self.isRestoredHistory = false
         self.logLines = plan.displayCommands().map { "$ \($0)" }
     }
 
+    public init(restoredRecord record: JobHistoryRecord) {
+        self.id = record.id
+        self.title = record.title
+        self.workspaceTag = record.workspaceTag
+        self.plan = ExecutionPlan(
+            title: record.title,
+            steps: [],
+            outputURLs: record.outputURLs
+        )
+        self.createdAt = record.createdAt
+        self.originSpec = record.originSpec
+        self.status = record.status
+        self.progress = record.status == .completed ? 1.0 : 0.0
+        self.currentStepLabel = record.status == .completed ? "Completed" : (record.status == .failed ? "Failed" : "Cancelled")
+        self.errorMessage = record.errorMessage
+        self.finishedAt = record.finishedAt
+        self.inputFileSizeBytes = record.inputFileSizeBytes
+        self.outputFileSizeBytes = record.outputFileSizeBytes
+        self.isRestoredHistory = true
+        self.logLines = record.displayCommands.map { "$ \($0)" }
+    }
+
     public var primaryOutputURL: URL? { plan.outputURLs.first }
+
+    public var canRetry: Bool {
+        !plan.steps.isEmpty && (status == .failed || status == .cancelled)
+    }
+
+    public var savedPercentage: Int? {
+        guard let input = inputFileSizeBytes, let output = outputFileSizeBytes, input > 0 else { return nil }
+        let ratio = Double(input - output) / Double(input)
+        return Int((ratio * 100.0).rounded())
+    }
+
+    public var sizeComparisonText: String? {
+        guard let output = outputFileSizeBytes, output > 0 else { return nil }
+        let outStr = ByteCountFormatter.string(fromByteCount: output, countStyle: .file)
+        guard let input = inputFileSizeBytes, input > 0 else {
+            return outStr
+        }
+        let inStr = ByteCountFormatter.string(fromByteCount: input, countStyle: .file)
+        if let pct = savedPercentage {
+            if pct > 0 {
+                return "\(inStr) → \(outStr) (-\(pct)%)"
+            } else if pct < 0 {
+                return "\(inStr) → \(outStr) (+\(abs(pct))%)"
+            }
+        }
+        return "\(inStr) → \(outStr)"
+    }
+
+    public func toHistoryRecord() -> JobHistoryRecord {
+        JobHistoryRecord(
+            id: id,
+            title: title,
+            workspaceTag: workspaceTag,
+            status: status,
+            createdAt: createdAt,
+            finishedAt: finishedAt,
+            errorMessage: errorMessage,
+            outputURLs: plan.outputURLs,
+            displayCommands: plan.steps.isEmpty ? logLines.filter { $0.hasPrefix("$ ") }.map { String($0.dropFirst(2)) } : plan.displayCommands(),
+            inputFileSizeBytes: inputFileSizeBytes,
+            outputFileSizeBytes: outputFileSizeBytes,
+            originSpec: originSpec
+        )
+    }
 
     public var formattedETA: String? {
         guard let eta = estimatedRemainingSeconds, eta.isFinite, eta > 0.5 else { return nil }
@@ -119,13 +194,42 @@ public final class JobQueue {
 
     public var ffmpegURL: URL?
     public var onJobCompleted: ((FFmpegJob) -> Void)?
+    public var persistHistory: Bool = false
+    public var historyStore: JobHistoryStore?
 
     @ObservationIgnored
     public let registry = ActiveProcessRegistry()
 
-    public init(ffmpegURL: URL? = nil, maxConcurrentJobs: Int = 2) {
+    public init(
+        ffmpegURL: URL? = nil,
+        maxConcurrentJobs: Int = 2,
+        historyStore: JobHistoryStore? = nil,
+        persistHistory: Bool = false
+    ) {
         self.ffmpegURL = ffmpegURL
         self.maxConcurrentJobs = min(max(maxConcurrentJobs, 1), 4)
+        self.historyStore = historyStore
+        self.persistHistory = persistHistory
+    }
+
+    public func restoreHistory() {
+        guard persistHistory, let store = historyStore else { return }
+        let existingIDs = Set(jobs.map(\.id))
+        let restored = store.load()
+            .filter { !existingIDs.contains($0.id) }
+            .map { FFmpegJob(restoredRecord: $0) }
+        jobs.append(contentsOf: restored)
+    }
+
+    public func saveHistoryIfEnabled() {
+        guard persistHistory, let store = historyStore else { return }
+        let finishedRecords = jobs.filter { $0.status.isFinished }.map { $0.toHistoryRecord() }
+        store.save(finishedRecords)
+    }
+
+    public func clearSavedHistory() {
+        historyStore?.clear()
+        clearFinished()
     }
 
     public var activeJobs: [FFmpegJob] {
@@ -151,8 +255,19 @@ public final class JobQueue {
     }
 
     @discardableResult
-    public func enqueue(plan: ExecutionPlan, workspaceTag: String) -> FFmpegJob {
-        let job = FFmpegJob(workspaceTag: workspaceTag, plan: plan)
+    public func enqueue(
+        plan: ExecutionPlan,
+        workspaceTag: String,
+        originSpec: JobOriginSpec? = nil,
+        inputFileSizeBytes: Int64? = nil
+    ) -> FFmpegJob {
+        let resolvedInputSize = inputFileSizeBytes ?? originSpec.flatMap { JobHistoryStore.totalByteSize(of: $0.inputURLs) }
+        let job = FFmpegJob(
+            workspaceTag: workspaceTag,
+            plan: plan,
+            originSpec: originSpec,
+            inputFileSizeBytes: resolvedInputSize
+        )
         jobs.insert(job, at: 0)
         scheduleNextIfNeeded()
         return job
@@ -165,6 +280,7 @@ public final class JobQueue {
             job.status = .cancelled
             job.currentStepLabel = "Cancelled"
             job.finishedAt = Date()
+            saveHistoryIfEnabled()
         case .running:
             job.currentStepLabel = "Cancelling..."
             job.cancellationToken.cancel()
@@ -174,14 +290,14 @@ public final class JobQueue {
     }
 
     public func retry(jobID: UUID) {
-        guard let job = jobs.first(where: { $0.id == jobID }),
-              job.status == .failed || job.status == .cancelled else { return }
+        guard let job = jobs.first(where: { $0.id == jobID }), job.canRetry else { return }
         job.resetForRetry()
         scheduleNextIfNeeded()
     }
 
     public func clearFinished() {
         jobs.removeAll { $0.status.isFinished }
+        saveHistoryIfEnabled()
     }
 
     public func cancelAll() {
@@ -277,16 +393,20 @@ public final class JobQueue {
             job.estimatedRemainingSeconds = nil
             job.currentStepLabel = "Completed"
             job.finishedAt = Date()
+            job.outputFileSizeBytes = JobHistoryStore.totalByteSize(of: job.plan.outputURLs)
+            saveHistoryIfEnabled()
             onJobCompleted?(job)
         } catch FFmpegExecutionError.cancelled {
             job.status = .cancelled
             job.currentStepLabel = "Cancelled"
             job.finishedAt = Date()
+            saveHistoryIfEnabled()
         } catch {
             job.status = .failed
             job.errorMessage = error.localizedDescription
             job.currentStepLabel = "Failed"
             job.finishedAt = Date()
+            saveHistoryIfEnabled()
             onJobCompleted?(job)
         }
     }

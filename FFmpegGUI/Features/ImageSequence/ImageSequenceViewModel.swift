@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import ImageIO
 import Observation
 import FFmpegCore
 
@@ -17,6 +19,8 @@ final class ImageSequenceViewModel {
     // Images -> Video state
     var selectedPresetID: UUID?
     var imageAnalysis: ImageSequenceAnalysis?
+    var excludedImageIDs: Set<String> = []
+    var thumbnails: [String: NSImage] = [:]
     var isProbingImages = false
     var imageProbeError: String?
     var sourceLabel = ""
@@ -55,6 +59,32 @@ final class ImageSequenceViewModel {
     var customEndText = ""
     var customFramesOutputFolderURL: URL?
 
+    var includedEntries: [ImageFileEntry] {
+        guard let analysis = imageAnalysis else { return [] }
+        return analysis.entries.filter { !excludedImageIDs.contains($0.id) }
+    }
+
+    var estimatedOutputDurationSeconds: Double {
+        let count = includedEntries.count
+        guard count > 0 else { return 0 }
+        let effectiveCount = (pingPong && count > 2) ? (count + count - 2) : count
+        let perFrame = timingMode == .fixedFPS ? (1.0 / max(1.0, frameRate)) : max(0.05, secondsPerImage)
+        return Double(effectiveCount) * perFrame
+    }
+
+    var estimatedOutputDurationText: String {
+        let count = includedEntries.count
+        let effectiveCount = (pingPong && count > 2) ? (count + count - 2) : count
+        let dur = ArgumentTokenizer.formatTimecode(estimatedOutputDurationSeconds, includeMilliseconds: false)
+        let suffix = pingPong && count > 2 ? " (ping-pong)" : ""
+        if timingMode == .fixedFPS {
+            let fpsText = frameRate.rounded() == frameRate ? "\(Int(frameRate))" : String(format: "%.1f", frameRate)
+            return "\(effectiveCount) frames\(suffix) @ \(fpsText) fps → \(dur)"
+        } else {
+            return "\(effectiveCount) slides\(suffix) × \(String(format: "%.1f", secondsPerImage))s → \(dur)"
+        }
+    }
+
     var imageSequenceWarnings: [MediaWarning] {
         guard let analysis = imageAnalysis else { return [] }
         if normalizeSize { return [] }
@@ -82,11 +112,54 @@ final class ImageSequenceViewModel {
         ]
     }
 
+    func toggleFrameExclusion(_ entry: ImageFileEntry) {
+        if excludedImageIDs.contains(entry.id) {
+            excludedImageIDs.remove(entry.id)
+        } else {
+            excludedImageIDs.insert(entry.id)
+        }
+    }
+
+    func includeAllFrames() {
+        excludedImageIDs.removeAll()
+    }
+
+    func excludeOddSizedFrames() {
+        guard let entries = imageAnalysis?.entries else { return }
+        for entry in entries where entry.hasOddDimensions {
+            excludedImageIDs.insert(entry.id)
+        }
+    }
+
+    func loadThumbnailIfNeeded(for entry: ImageFileEntry) async {
+        guard thumbnails[entry.id] == nil else { return }
+        let url = entry.url
+        let thumb: NSImage? = await Task.detached(priority: .utility) {
+            let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+                return nil
+            }
+            let thumbOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 160
+            ]
+            guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
+                return nil
+            }
+            return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        }.value
+
+        if let thumb {
+            thumbnails[entry.id] = thumb
+        }
+    }
+
     func resolvedVideoOutputURL(preferredDirectory: URL?) -> URL? {
         if let customVideoOutputURL {
             return customVideoOutputURL.deletingPathExtension().appendingPathExtension(preferredVideoExtension)
         }
-        guard let first = imageAnalysis?.entries.first else { return nil }
+        guard let first = includedEntries.first ?? imageAnalysis?.entries.first else { return nil }
         let dir = preferredDirectory ?? first.url.deletingLastPathComponent()
         let folderName = first.url.deletingLastPathComponent().lastPathComponent
         let baseName = folderName.isEmpty ? "sequence" : folderName
@@ -110,6 +183,9 @@ final class ImageSequenceViewModel {
         isProbingImages = true
         imageProbeError = nil
         customVideoOutputURL = nil
+        excludedImageIDs.removeAll()
+        thumbnails.removeAll()
+        direction = .imagesToVideo
 
         do {
             let analysis: ImageSequenceAnalysis
@@ -140,6 +216,7 @@ final class ImageSequenceViewModel {
         isProbingVideo = true
         videoProbeError = nil
         customFramesOutputFolderURL = nil
+        direction = .videoToImages
         do {
             sourceVideo = try await MediaProber.probe(url: url, ffprobeURL: ffprobeURL)
         } catch {
@@ -147,6 +224,51 @@ final class ImageSequenceViewModel {
             videoProbeError = error.localizedDescription
         }
         isProbingVideo = false
+    }
+
+    func restore(from spec: ImageToVideoSpec) {
+        direction = .imagesToVideo
+        imageAnalysis = spec.entries.isEmpty ? nil : ImageSequenceProber.buildAnalysis(from: spec.entries)
+        excludedImageIDs.removeAll()
+        thumbnails.removeAll()
+        sourceLabel = "\(spec.entries.count) restored image(s)"
+        timingMode = spec.timingMode
+        frameRate = spec.frameRate
+        secondsPerImage = spec.secondsPerImage
+        videoCodec = spec.videoCodec
+        useHardwareAcceleration = spec.useHardwareAcceleration
+        qualityCRF = spec.qualityCRF
+        normalizeSize = spec.normalizeSize
+        targetWidthText = "\(spec.targetWidth)"
+        targetHeightText = "\(spec.targetHeight)"
+        fitMode = spec.fitMode
+        padColor = spec.padColor
+        scaleAlgorithm = spec.scaleAlgorithm
+        oddDimensionFix = spec.oddDimensionFix
+        pingPong = spec.pingPong
+        reverseOrder = spec.reverseOrder
+        backgroundAudioURL = spec.backgroundAudioURL
+        matchShortestToAudio = spec.matchShortestToAudio
+        customVideoOutputURL = spec.outputURL
+    }
+
+    func restore(from spec: VideoToFramesSpec, ffprobeURL: URL?) async {
+        direction = .videoToImages
+        filenamePrefix = spec.filenamePrefix
+        imageFormat = spec.imageFormat
+        jpegQuality = spec.jpegQuality
+        extractMode = spec.mode
+        extractFPS = spec.fps
+        everyNthFrame = spec.everyNthFrame
+        exactFrameCount = spec.exactFrameCount
+        customStartText = spec.startSeconds.map { ArgumentTokenizer.formatTimecode($0) } ?? ""
+        customEndText = spec.endSeconds.map { ArgumentTokenizer.formatTimecode($0) } ?? ""
+        resizeWidthText = spec.resizeWidth.map(String.init) ?? ""
+        customFramesOutputFolderURL = spec.outputFolderURL
+        if FileManager.default.fileExists(atPath: spec.inputURL.path) {
+            await loadSourceVideo(spec.inputURL, ffprobeURL: ffprobeURL)
+            customFramesOutputFolderURL = spec.outputFolderURL
+        }
     }
 
     func applyFix(_ action: FixAction) {
@@ -199,32 +321,13 @@ final class ImageSequenceViewModel {
     ) -> Result<ExecutionPlan, Error>? {
         switch direction {
         case .imagesToVideo:
-            guard let analysis = imageAnalysis,
+            guard !includedEntries.isEmpty,
+                  let analysis = imageAnalysis,
                   let outURL = resolvedVideoOutputURL(preferredDirectory: preferredDirectory) else {
                 return nil
             }
             do {
-                let spec = ImageToVideoSpec(
-                    entries: analysis.entries,
-                    outputURL: outURL,
-                    timingMode: timingMode,
-                    frameRate: frameRate,
-                    secondsPerImage: secondsPerImage,
-                    videoCodec: videoCodec,
-                    useHardwareAcceleration: useHardwareAcceleration,
-                    qualityCRF: qualityCRF,
-                    normalizeSize: normalizeSize,
-                    targetWidth: Int(targetWidthText) ?? analysis.mostCommonDimension.width,
-                    targetHeight: Int(targetHeightText) ?? analysis.mostCommonDimension.height,
-                    fitMode: fitMode,
-                    padColor: padColor,
-                    scaleAlgorithm: scaleAlgorithm,
-                    oddDimensionFix: oddDimensionFix,
-                    pingPong: pingPong,
-                    reverseOrder: reverseOrder,
-                    backgroundAudioURL: backgroundAudioURL,
-                    matchShortestToAudio: matchShortestToAudio
-                )
+                let spec = makeImageToVideoSpec(analysis: analysis, outputURL: outURL)
                 return .success(
                     try ExecutionPlanner.plan(
                         imageToVideo: spec,
@@ -251,42 +354,47 @@ final class ImageSequenceViewModel {
 
         switch direction {
         case .imagesToVideo:
-            guard let analysis = imageAnalysis,
+            guard !includedEntries.isEmpty,
+                  let analysis = imageAnalysis,
                   let outURL = resolvedVideoOutputURL(preferredDirectory: preferredDir) else { return }
-            let spec = ImageToVideoSpec(
-                entries: analysis.entries,
-                outputURL: outURL,
-                timingMode: timingMode,
-                frameRate: frameRate,
-                secondsPerImage: secondsPerImage,
-                videoCodec: videoCodec,
-                useHardwareAcceleration: useHardwareAcceleration,
-                qualityCRF: qualityCRF,
-                normalizeSize: normalizeSize,
-                targetWidth: Int(targetWidthText) ?? analysis.mostCommonDimension.width,
-                targetHeight: Int(targetHeightText) ?? analysis.mostCommonDimension.height,
-                fitMode: fitMode,
-                padColor: padColor,
-                scaleAlgorithm: scaleAlgorithm,
-                oddDimensionFix: oddDimensionFix,
-                pingPong: pingPong,
-                reverseOrder: reverseOrder,
-                backgroundAudioURL: backgroundAudioURL,
-                matchShortestToAudio: matchShortestToAudio
-            )
+            let spec = makeImageToVideoSpec(analysis: analysis, outputURL: outURL)
             let plan = try ExecutionPlanner.plan(
                 imageToVideo: spec,
                 capabilities: appState.capabilities,
                 collisionPolicy: policy
             )
-            appState.enqueue(plan: plan, workspace: .imageSequence)
+            appState.enqueue(plan: plan, workspace: .imageSequence, originSpec: .imageToVideo(spec))
 
         case .videoToImages:
             guard let spec = makeVideoToFramesSpec(preferredDirectory: preferredDir) else { return }
             try FileManager.default.createDirectory(at: spec.outputFolderURL, withIntermediateDirectories: true)
             let plan = try ExecutionPlanner.plan(videoToFrames: spec)
-            appState.enqueue(plan: plan, workspace: .imageSequence)
+            appState.enqueue(plan: plan, workspace: .imageSequence, originSpec: .videoToFrames(spec))
         }
+    }
+
+    private func makeImageToVideoSpec(analysis: ImageSequenceAnalysis, outputURL: URL) -> ImageToVideoSpec {
+        ImageToVideoSpec(
+            entries: includedEntries,
+            outputURL: outputURL,
+            timingMode: timingMode,
+            frameRate: frameRate,
+            secondsPerImage: secondsPerImage,
+            videoCodec: videoCodec,
+            useHardwareAcceleration: useHardwareAcceleration,
+            qualityCRF: qualityCRF,
+            normalizeSize: normalizeSize,
+            targetWidth: Int(targetWidthText) ?? analysis.mostCommonDimension.width,
+            targetHeight: Int(targetHeightText) ?? analysis.mostCommonDimension.height,
+            fitMode: fitMode,
+            padColor: padColor,
+            scaleAlgorithm: scaleAlgorithm,
+            oddDimensionFix: oddDimensionFix,
+            pingPong: pingPong,
+            reverseOrder: reverseOrder,
+            backgroundAudioURL: backgroundAudioURL,
+            matchShortestToAudio: matchShortestToAudio
+        )
     }
 
     private func makeVideoToFramesSpec(preferredDirectory: URL? = nil) -> VideoToFramesSpec? {

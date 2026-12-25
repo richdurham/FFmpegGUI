@@ -5,10 +5,35 @@ import FFmpegCore
 
 @MainActor
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
-    weak var appState: AppState?
+    weak var appState: AppState? {
+        didSet {
+            flushPendingOpenURLs()
+        }
+    }
+    private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if let appState {
+            appState.handleExternalOpenURLs(urls)
+            application.activate(ignoringOtherApps: true)
+        } else {
+            pendingOpenURLs.append(contentsOf: urls)
+        }
+    }
+
+    private func flushPendingOpenURLs() {
+        guard let appState, !pendingOpenURLs.isEmpty else { return }
+        let urls = pendingOpenURLs
+        pendingOpenURLs.removeAll()
+        Task { @MainActor in
+            appState.handleExternalOpenURLs(urls)
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -32,6 +57,8 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         appState?.jobQueue.terminateAllActiveProcesses()
+        NSApp.dockTile.contentView = nil
+        NSApp.dockTile.display()
     }
 }
 

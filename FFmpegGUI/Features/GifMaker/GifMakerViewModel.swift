@@ -84,6 +84,25 @@ final class GifMakerViewModel {
         }
     }
 
+    func restore(from spec: AnimatedLoopSpec, ffprobeURL: URL?) async {
+        format = spec.format
+        fps = spec.fps
+        widthText = spec.width.map(String.init) ?? ""
+        startText = spec.startSeconds.map { ArgumentTokenizer.formatTimecode($0) } ?? ""
+        endText = spec.endSeconds.map { ArgumentTokenizer.formatTimecode($0) } ?? ""
+        loopCount = spec.loopCount
+        gifMaxColors = spec.gifMaxColors
+        gifDither = spec.gifDither
+        gifStatsMode = spec.gifStatsMode
+        webpQuality = spec.webpQuality
+        webpLossless = spec.webpLossless
+        customOutputURL = spec.outputURL
+        if FileManager.default.fileExists(atPath: spec.inputURL.path) {
+            await loadFile(spec.inputURL, ffprobeURL: ffprobeURL)
+            customOutputURL = spec.outputURL
+        }
+    }
+
     func enqueueJob(appState: AppState) throws {
         guard let source,
               let outURL = resolvedOutputURL(preferredDirectory: appState.settings.preferredOutputDirectory) else { return }
@@ -93,7 +112,7 @@ final class GifMakerViewModel {
             capabilities: appState.capabilities,
             collisionPolicy: appState.settings.collisionPolicy
         )
-        appState.enqueue(plan: plan, workspace: .gifMaker)
+        appState.enqueue(plan: plan, workspace: .gifMaker, originSpec: .animatedLoop(spec))
     }
 
     private func makeSpec(source: MediaInfo, outputURL: URL) -> AnimatedLoopSpec {

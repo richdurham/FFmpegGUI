@@ -21,7 +21,7 @@ struct SettingsView: View {
                     Label("Presets", systemImage: "star")
                 }
         }
-        .frame(width: 560, height: 390)
+        .frame(width: 580, height: 470)
         .padding()
     }
 
@@ -80,7 +80,7 @@ struct SettingsView: View {
 
     private var queueOutputTab: some View {
         Form {
-            Section("Concurrency & Notifications") {
+            Section("Concurrency & System") {
                 Stepper(
                     "Max Parallel Jobs: \(appState.settings.maxConcurrentJobs)",
                     value: Binding(
@@ -93,13 +93,38 @@ struct SettingsView: View {
                     in: 1...4
                 )
 
+                Toggle("Prevent Mac sleep while encoding", isOn: Binding(
+                    get: { appState.settings.preventSleepWhileEncoding },
+                    set: { appState.settings.preventSleepWhileEncoding = $0 }
+                ))
+
+                Toggle("Show progress bar on Dock icon", isOn: Binding(
+                    get: { appState.settings.showDockProgress },
+                    set: { appState.settings.showDockProgress = $0 }
+                ))
+
                 Toggle("Notify on job completion", isOn: Binding(
                     get: { appState.settings.notifyOnCompletion },
                     set: { appState.settings.notifyOnCompletion = $0 }
                 ))
             }
 
-            Section("Output Destination") {
+            Section("Job History") {
+                Toggle("Remember job history across restarts", isOn: Binding(
+                    get: { appState.settings.persistJobHistory },
+                    set: {
+                        appState.settings.persistJobHistory = $0
+                        appState.syncQueueSettings()
+                    }
+                ))
+
+                Button("Clear Saved History", role: .destructive) {
+                    appState.jobQueue.clearSavedHistory()
+                }
+                .controlSize(.small)
+            }
+
+            Section("Output Destination & Naming") {
                 Toggle("Save output next to source file", isOn: Binding(
                     get: { appState.settings.useSameFolderAsInput },
                     set: { appState.settings.useSameFolderAsInput = $0 }
@@ -128,6 +153,15 @@ struct SettingsView: View {
                         Text(policy.displayName).tag(policy)
                     }
                 }
+
+                TextField("Default Filename Template", text: Binding(
+                    get: { appState.settings.batchFilenameTemplate },
+                    set: { appState.settings.batchFilenameTemplate = $0 }
+                ))
+                .font(.system(.body, design: .monospaced))
+                Text("Tokens: \(FilenameTemplateEngine.availableTokens.joined(separator: "  "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

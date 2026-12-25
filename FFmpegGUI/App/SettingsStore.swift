@@ -14,6 +14,10 @@ final class SettingsStore {
         static let collisionPolicy = "settings.collisionPolicy"
         static let notifyOnCompletion = "settings.notifyOnCompletion"
         static let defaultUseHardwareAccel = "settings.defaultUseHardwareAccel"
+        static let preventSleepWhileEncoding = "settings.preventSleepWhileEncoding"
+        static let showDockProgress = "settings.showDockProgress"
+        static let persistJobHistory = "settings.persistJobHistory"
+        static let batchFilenameTemplate = "settings.batchFilenameTemplate"
     }
 
     private let defaults: UserDefaults
@@ -56,6 +60,22 @@ final class SettingsStore {
         didSet { defaults.set(defaultUseHardwareAccel, forKey: Keys.defaultUseHardwareAccel) }
     }
 
+    var preventSleepWhileEncoding: Bool {
+        didSet { defaults.set(preventSleepWhileEncoding, forKey: Keys.preventSleepWhileEncoding) }
+    }
+
+    var showDockProgress: Bool {
+        didSet { defaults.set(showDockProgress, forKey: Keys.showDockProgress) }
+    }
+
+    var persistJobHistory: Bool {
+        didSet { defaults.set(persistJobHistory, forKey: Keys.persistJobHistory) }
+    }
+
+    var batchFilenameTemplate: String {
+        didSet { defaults.set(batchFilenameTemplate, forKey: Keys.batchFilenameTemplate) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.customFFmpegPath = defaults.string(forKey: Keys.customFFmpegPath) ?? ""
@@ -68,6 +88,10 @@ final class SettingsStore {
         self.collisionPolicy = FileCollisionPolicy(rawValue: rawPolicy) ?? .autoIncrement
         self.notifyOnCompletion = defaults.object(forKey: Keys.notifyOnCompletion) as? Bool ?? true
         self.defaultUseHardwareAccel = defaults.object(forKey: Keys.defaultUseHardwareAccel) as? Bool ?? true
+        self.preventSleepWhileEncoding = defaults.object(forKey: Keys.preventSleepWhileEncoding) as? Bool ?? true
+        self.showDockProgress = defaults.object(forKey: Keys.showDockProgress) as? Bool ?? true
+        self.persistJobHistory = defaults.object(forKey: Keys.persistJobHistory) as? Bool ?? true
+        self.batchFilenameTemplate = defaults.string(forKey: Keys.batchFilenameTemplate) ?? FilenameTemplateEngine.defaultConvertTemplate
     }
 
     var preferredOutputDirectory: URL? {

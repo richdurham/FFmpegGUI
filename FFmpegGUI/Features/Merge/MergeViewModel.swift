@@ -103,6 +103,22 @@ final class MergeViewModel {
         }
     }
 
+    func restore(from spec: MergeSpec) {
+        clips = spec.clipInfos
+        let summary = MergeAnalyzer.summarize(clips: clips)
+        analysis = summary
+        normalize = spec.normalize
+        targetWidthText = "\(spec.targetWidth)"
+        targetHeightText = "\(spec.targetHeight)"
+        targetFPS = spec.targetFrameRate
+        fitMode = spec.fitMode
+        videoCodec = spec.videoCodec
+        audioCodec = spec.audioCodec
+        useHardwareAcceleration = spec.useHardwareAcceleration
+        qualityCRF = spec.qualityCRF
+        customOutputURL = spec.outputURL
+    }
+
     func enqueueJob(appState: AppState) throws {
         guard let outputURL = resolvedOutputURL(preferredDirectory: appState.settings.preferredOutputDirectory) else { return }
         let spec = makeSpec(outputURL: outputURL)
@@ -111,7 +127,7 @@ final class MergeViewModel {
             capabilities: appState.capabilities,
             collisionPolicy: appState.settings.collisionPolicy
         )
-        appState.enqueue(plan: plan, workspace: .merge)
+        appState.enqueue(plan: plan, workspace: .merge, originSpec: .merge(spec))
     }
 
     private func reanalyze(urls: [URL], ffprobeURL: URL) async {

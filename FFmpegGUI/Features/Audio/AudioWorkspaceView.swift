@@ -93,6 +93,15 @@ struct AudioWorkspaceView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                if viewModel.mode == .extract {
+                    Section("Output Naming") {
+                        FilenameTemplateField(
+                            template: $viewModel.filenameTemplate,
+                            previewFilename: viewModel.filenamePreview
+                        )
+                    }
+                }
             }
             .formStyle(.grouped)
 

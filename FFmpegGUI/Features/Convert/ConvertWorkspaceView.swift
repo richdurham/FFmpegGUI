@@ -133,11 +133,15 @@ struct ConvertWorkspaceView: View {
                         }
 
                         if viewModel.videoCodec != .copy {
-                            Toggle("Specify Target Bitrate", isOn: $viewModel.useTargetBitrate)
+                            Picker("Rate Control", selection: $viewModel.qualityInputMode) {
+                                ForEach(ConvertQualityInputMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
 
-                            if viewModel.useTargetBitrate {
-                                TextField("Video Bitrate (e.g. 4M, 1500k)", text: $viewModel.targetVideoBitrate)
-                            } else {
+                            switch viewModel.qualityInputMode {
+                            case .crf:
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
                                         Text("Quality")
@@ -161,6 +165,37 @@ struct ConvertWorkspaceView: View {
                                         Spacer()
                                         Text("Higher Quality (Archival)")
                                             .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            case .bitrate:
+                                TextField("Video Bitrate (e.g. 4M, 1500k)", text: $viewModel.targetVideoBitrate)
+                            case .targetSize:
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 6) {
+                                        ForEach(TargetSizePreset.allCases) { preset in
+                                            Button(preset.displayName) {
+                                                viewModel.targetSizePreset = preset
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .tint(viewModel.targetSizePreset == preset ? Color.accentColor : .secondary)
+                                            .controlSize(.small)
+                                        }
+                                    }
+                                    if viewModel.targetSizePreset == .custom {
+                                        HStack {
+                                            Text("Target Size (MB)")
+                                            TextField("15", value: $viewModel.customTargetSizeMB, format: .number.precision(.fractionLength(0...1)))
+                                                .frame(width: 80)
+                                        }
+                                    }
+                                    if let calc = viewModel.targetSizeCalculation {
+                                        Text("Auto-calculated: \(calc.summaryLabel)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Drop a video file to auto-calculate bitrate from its duration.")
+                                            .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -245,6 +280,13 @@ struct ConvertWorkspaceView: View {
 
                         TextField("Override Frame Rate (optional, e.g. 30)", text: $viewModel.frameRateText)
                     }
+                }
+
+                Section("Output Naming") {
+                    FilenameTemplateField(
+                        template: $viewModel.filenameTemplate,
+                        previewFilename: viewModel.batchFilenamePreview
+                    )
                 }
 
                 DisclosureGroup("Advanced & Custom FFmpeg Flags") {

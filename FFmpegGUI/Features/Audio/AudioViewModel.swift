@@ -14,6 +14,7 @@ final class AudioViewModel {
     var audioCodec: AudioCodecOption = .aac
     var audioBitrate: String = "192k"
     var selectedAudioTrackIndex: Int = 0
+    var filenameTemplate: String = FilenameTemplateEngine.defaultAudioTemplate
     var outputFolderURL: URL?
 
     var primarySource: MediaInfo? { sources.first }
@@ -42,20 +43,39 @@ final class AudioViewModel {
         }
     }
 
-    func resolvedOutputURL(for source: MediaInfo, preferredDirectory: URL?) -> URL {
+    var filenamePreview: String? {
+        guard let first = primarySource else { return nil }
+        return resolvedOutputURL(for: first, index: 1, preferredDirectory: first.url.deletingLastPathComponent()).lastPathComponent
+    }
+
+    func resolvedOutputURL(for source: MediaInfo, index: Int = 1, preferredDirectory: URL?) -> URL {
         let dir = outputFolderURL ?? preferredDirectory ?? source.url.deletingLastPathComponent()
-        let suffix = mode == .strip ? "muted" : "audio"
         let ext = mode == .strip ? (source.url.pathExtension.isEmpty ? "mp4" : source.url.pathExtension) : resolvedExtension
-        return OutputPathResolver.suggestedOutputURL(for: source.url, suffix: suffix, extension: ext, preferredFolder: dir)
+        let effectiveTemplate = mode == .strip ? "{name}_muted" : filenameTemplate
+        let context = FilenameTemplateContext(
+            originalName: source.url.deletingPathExtension().lastPathComponent,
+            codec: mode == .strip ? "muted" : audioCodec.rawValue,
+            width: source.primaryVideo?.width,
+            height: source.primaryVideo?.height,
+            fps: source.primaryVideo?.frameRate,
+            index: index
+        )
+        return FilenameTemplateEngine.resolveOutputURL(
+            template: effectiveTemplate,
+            context: context,
+            extension: ext,
+            directory: dir
+        )
     }
 
     func outputDisplay(preferredDirectory: URL?) -> String {
         guard let first = sources.first else { return "" }
         if sources.count == 1 {
-            return resolvedOutputURL(for: first, preferredDirectory: preferredDirectory).path
+            return resolvedOutputURL(for: first, index: 1, preferredDirectory: preferredDirectory).path
         }
         let dir = outputFolderURL ?? preferredDirectory ?? first.url.deletingLastPathComponent()
-        return "\(dir.path) (\(sources.count) files)"
+        let preview = resolvedOutputURL(for: first, index: 1, preferredDirectory: dir).lastPathComponent
+        return "\(dir.path)/\(preview) (+\(sources.count - 1) more)"
     }
 
     func loadURLs(_ urls: [URL], ffprobeURL: URL?) async {
@@ -76,6 +96,16 @@ final class AudioViewModel {
         isProbing = false
     }
 
+    func restore(from spec: AudioOperationSpec, ffprobeURL: URL?) async {
+        mode = spec.mode
+        audioCodec = spec.audioCodec
+        audioBitrate = spec.audioBitrate ?? ""
+        selectedAudioTrackIndex = spec.audioTrackIndex
+        if FileManager.default.fileExists(atPath: spec.inputURL.path) {
+            await loadURLs([spec.inputURL], ffprobeURL: ffprobeURL)
+        }
+    }
+
     func applyPreset(_ preset: SavedPreset) {
         guard case .audio(let s) = preset.payload else { return }
         selectedPresetID = preset.id
@@ -89,7 +119,7 @@ final class AudioViewModel {
         do {
             let spec = AudioOperationSpec(
                 inputURL: first.url,
-                outputURL: resolvedOutputURL(for: first, preferredDirectory: preferredDirectory),
+                outputURL: resolvedOutputURL(for: first, index: 1, preferredDirectory: preferredDirectory),
                 mode: mode,
                 audioCodec: audioCodec,
                 audioBitrate: audioBitrate.isEmpty ? nil : audioBitrate,
@@ -106,10 +136,10 @@ final class AudioViewModel {
         let preferredDir = appState.settings.preferredOutputDirectory
         let policy = appState.settings.collisionPolicy
 
-        for source in sources {
+        for (idx, source) in sources.enumerated() {
             let spec = AudioOperationSpec(
                 inputURL: source.url,
-                outputURL: resolvedOutputURL(for: source, preferredDirectory: preferredDir),
+                outputURL: resolvedOutputURL(for: source, index: idx + 1, preferredDirectory: preferredDir),
                 mode: mode,
                 audioCodec: audioCodec,
                 audioBitrate: audioBitrate.isEmpty ? nil : audioBitrate,
@@ -117,7 +147,7 @@ final class AudioViewModel {
                 expectedDuration: source.duration
             )
             let plan = try ExecutionPlanner.plan(audio: spec, collisionPolicy: policy)
-            appState.enqueue(plan: plan, workspace: .audio)
+            appState.enqueue(plan: plan, workspace: .audio, originSpec: .audio(spec))
         }
     }
 }

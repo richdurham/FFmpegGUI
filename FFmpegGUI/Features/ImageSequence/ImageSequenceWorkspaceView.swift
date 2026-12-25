@@ -87,10 +87,79 @@ struct ImageSequenceWorkspaceView: View {
 
             if let analysis = viewModel.imageAnalysis {
                 MediaBadgeBar(chips: [
-                    "\(analysis.totalImages) images",
+                    "\(viewModel.includedEntries.count)/\(analysis.totalImages) included",
                     "Primary: \(analysis.mostCommonDimension.resolutionLabel)",
                     analysis.hasAlpha ? "Alpha Channel" : "Opaque"
                 ])
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Frame Preview Strip")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if !viewModel.excludedImageIDs.isEmpty {
+                            Button("Include All") {
+                                viewModel.includeAllFrames()
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                        }
+                        if analysis.hasAnyOddDimensions {
+                            Button("Exclude Odd-Sized") {
+                                viewModel.excludeOddSizedFrames()
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                        }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(Array(analysis.entries.enumerated()), id: \.element.id) { idx, entry in
+                                let isExcluded = viewModel.excludedImageIDs.contains(entry.id)
+                                Button {
+                                    viewModel.toggleFrameExclusion(entry)
+                                } label: {
+                                    VStack(spacing: 3) {
+                                        ZStack(alignment: .topTrailing) {
+                                            Group {
+                                                if let img = viewModel.thumbnails[entry.id] {
+                                                    Image(nsImage: img)
+                                                        .resizable()
+                                                        .aspectRatio(contentMode: .fill)
+                                                } else {
+                                                    Color.secondary.opacity(0.14)
+                                                }
+                                            }
+                                            .frame(width: 84, height: 56)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            .opacity(isExcluded ? 0.28 : 1.0)
+
+                                            Image(systemName: isExcluded ? "circle" : "checkmark.circle.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(isExcluded ? Color.secondary : Color.accentColor)
+                                                .background(Circle().fill(Color.black.opacity(0.55)))
+                                                .padding(3)
+                                        }
+
+                                        Text("#\(idx + 1) • \(entry.resolutionLabel)")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(isExcluded ? .tertiary : .secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(width: 88)
+                                }
+                                .buttonStyle(.plain)
+                                .help(isExcluded ? "Click to include \(entry.url.lastPathComponent)" : "Click to exclude \(entry.url.lastPathComponent)")
+                                .task(id: entry.id) {
+                                    await viewModel.loadThumbnailIfNeeded(for: entry)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
             }
         }
 
@@ -152,6 +221,14 @@ struct ImageSequenceWorkspaceView: View {
 
             Toggle("Reverse Sequence", isOn: $viewModel.reverseOrder)
             Toggle("Ping-Pong Loop (Forward then Back)", isOn: $viewModel.pingPong)
+
+            if !viewModel.includedEntries.isEmpty {
+                LabeledContent("Estimated Output") {
+                    Text(viewModel.estimatedOutputDurationText)
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
 
         Section("Codec, Framing & Audio") {
@@ -307,7 +384,7 @@ struct ImageSequenceWorkspaceView: View {
     private var canRun: Bool {
         switch viewModel.direction {
         case .imagesToVideo:
-            return viewModel.imageAnalysis != nil
+            return !viewModel.includedEntries.isEmpty
         case .videoToImages:
             return viewModel.sourceVideo != nil
         }
