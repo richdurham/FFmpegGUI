@@ -41,10 +41,12 @@ struct PresetBar: View {
                     }
                 }
             } label: {
-                let currentName = presets.first(where: { $0.id == selectedPresetID })?.name ?? "Choose Preset…"
-                Label(currentName, systemImage: "slider.horizontal.3")
+                let currentName = presets.first(where: { $0.id == selectedPresetID })?.name ?? "All Presets…"
+                Label(currentName, systemImage: "star")
+                    .symbolRenderingMode(.hierarchical)
             }
             .menuStyle(.borderedButton)
+            .controlSize(.small)
             .fixedSize()
 
             if let current = presets.first(where: { $0.id == selectedPresetID }), !current.subtitle.isEmpty {
@@ -56,9 +58,11 @@ struct PresetBar: View {
 
             Spacer()
 
-            Button("Save Preset…") {
+            Button {
                 newPresetName = ""
                 showSavePopover = true
+            } label: {
+                Label("Save Preset…", systemImage: "plus")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)

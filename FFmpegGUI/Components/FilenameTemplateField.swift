@@ -7,12 +7,13 @@ struct FilenameTemplateField: View {
     let previewFilename: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: StudioTheme.Spacing.sm) {
             TextField("Filename Template", text: $template)
+                .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     ForEach(FilenameTemplateEngine.availableTokens, id: \.self) { token in
                         Button(token) {
                             if template.isEmpty || template.hasSuffix("_") || template.hasSuffix("-") {
@@ -23,20 +24,24 @@ struct FilenameTemplateField: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
+                        .help("Insert \(token) token")
                     }
                 }
             }
 
             if let previewFilename {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Text("Preview:")
-                        .font(.caption2)
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                     Text(previewFilename)
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(StudioTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
             }
         }

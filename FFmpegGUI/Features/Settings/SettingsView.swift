@@ -177,11 +177,11 @@ struct SettingsView: View {
                         .padding(6)
                     }
                     .frame(height: 130)
-                    .background(Color(nsColor: .textBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .background(StudioTheme.codeSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous)
+                            .stroke(StudioTheme.hairlineBorder, lineWidth: 1)
                     )
                     .onChange(of: appState.homebrewLogLines.count) { _, newCount in
                         if newCount > 0 {

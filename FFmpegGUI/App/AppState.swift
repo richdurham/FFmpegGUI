@@ -30,7 +30,8 @@ final class AppState {
     let presetStore: PresetStore
 
     var selectedWorkspace: Workspace = .convert
-    var isInspectorPresented: Bool = true
+    var isInspectorPresented: Bool = false
+    var showCommandPreview: Bool = false
     var environmentState: FFmpegEnvironmentState = .missing(searchedPaths: FFmpegLocator.defaultFFmpegPaths)
 
     var homebrewStatus: HomebrewStatus?
@@ -101,6 +102,14 @@ final class AppState {
     func syncQueueSettings() {
         jobQueue.maxConcurrentJobs = settings.maxConcurrentJobs
         jobQueue.persistHistory = settings.persistJobHistory
+    }
+
+    func selectNextWorkspace() {
+        selectedWorkspace = selectedWorkspace.next
+    }
+
+    func selectPreviousWorkspace() {
+        selectedWorkspace = selectedWorkspace.previous
     }
 
     func checkHomebrewUpdates(refreshIndex: Bool = true) async {

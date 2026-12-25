@@ -1,17 +1,24 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Reusable drag-and-drop source well with Browse button.
+/// Friendly hero or compact drag-and-drop source well with clear visual signifiers.
 struct DropZoneView: View {
     let title: String
     let subtitle: String
     let systemImage: String
     let allowsMultiple: Bool
     let acceptsFolders: Bool
+    let isCompact: Bool
+    let accentColor: Color
+    let supportedFormatsHint: String?
+    let browseTitle: String
+    let onClear: (() -> Void)?
     let onSelectBrowse: () -> Void
     let onDropURLs: ([URL]) -> Void
 
     @State private var isTargeted = false
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         title: String,
@@ -19,6 +26,11 @@ struct DropZoneView: View {
         systemImage: String = "arrow.down.doc",
         allowsMultiple: Bool = false,
         acceptsFolders: Bool = false,
+        isCompact: Bool = false,
+        accentColor: Color = .accentColor,
+        supportedFormatsHint: String? = nil,
+        browseTitle: String? = nil,
+        onClear: (() -> Void)? = nil,
         onSelectBrowse: @escaping () -> Void,
         onDropURLs: @escaping ([URL]) -> Void
     ) {
@@ -27,46 +39,26 @@ struct DropZoneView: View {
         self.systemImage = systemImage
         self.allowsMultiple = allowsMultiple
         self.acceptsFolders = acceptsFolders
+        self.isCompact = isCompact
+        self.accentColor = accentColor
+        self.supportedFormatsHint = supportedFormatsHint
+        self.browseTitle = browseTitle ?? (isCompact ? (allowsMultiple ? "Add More…" : "Replace…") : (acceptsFolders ? "Choose Folder or Files…" : (allowsMultiple ? "Choose Files…" : "Choose File…")))
+        self.onClear = onClear
         self.onSelectBrowse = onSelectBrowse
         self.onDropURLs = onDropURLs
     }
 
     var body: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isTargeted ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.1))
-                    .frame(width: 44, height: 44)
-                Image(systemName: systemImage)
-                    .font(.title2)
-                    .foregroundStyle(isTargeted ? Color.accentColor : Color.secondary)
+        Group {
+            if isCompact {
+                compactLayout
+            } else {
+                heroLayout
             }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.headline)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button("Browse…", action: onSelectBrowse)
-                .buttonStyle(.bordered)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(isTargeted ? Color.accentColor.opacity(0.08) : Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    isTargeted ? Color.accentColor : Color.secondary.opacity(0.25),
-                    style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: [6, 4])
-                )
-        )
+        .background(backgroundShape)
+        .overlay(borderOverlay)
+        .scaleEffect((isTargeted && !reduceMotion) ? 1.008 : 1.0)
         .dropDestination(for: URL.self) { items, _ in
             guard !items.isEmpty else { return false }
             let filtered = items.filter { url in
@@ -80,9 +72,122 @@ struct DropZoneView: View {
             onDropURLs(payload)
             return true
         } isTargeted: { targeted in
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(StudioTheme.quickAnimation(reduceMotion: reduceMotion)) {
                 isTargeted = targeted
             }
         }
+        .onHover { hovering in
+            withAnimation(StudioTheme.quickAnimation(reduceMotion: reduceMotion)) {
+                isHovered = hovering
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(title). \(subtitle)")
+    }
+
+    private var heroLayout: some View {
+        VStack(spacing: StudioTheme.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(accentColor.opacity(isTargeted ? 0.22 : 0.13))
+                    .frame(width: 56, height: 56)
+                Image(systemName: isTargeted ? "arrow.down.circle.fill" : systemImage)
+                    .font(.system(size: 25, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(accentColor)
+            }
+
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 460)
+            }
+
+            Button(action: onSelectBrowse) {
+                Label(browseTitle, systemImage: acceptsFolders ? "folder.badge.plus" : "plus.circle.fill")
+                    .padding(.horizontal, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(accentColor)
+            .controlSize(.large)
+
+            if let supportedFormatsHint {
+                Text(supportedFormatsHint)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, StudioTheme.Spacing.xxl)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity, minHeight: 196)
+    }
+
+    private var compactLayout: some View {
+        HStack(spacing: StudioTheme.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: StudioTheme.Radius.control + 2, style: .continuous)
+                    .fill(accentColor.opacity(isTargeted ? 0.22 : 0.12))
+                    .frame(width: 38, height: 38)
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(accentColor)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            if let onClear {
+                Button("Clear", role: .destructive, action: onClear)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+
+            Button(browseTitle, action: onSelectBrowse)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(StudioTheme.Spacing.md)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var radius: CGFloat {
+        isCompact ? StudioTheme.Radius.card : StudioTheme.Radius.hero
+    }
+
+    private var backgroundShape: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(
+                isTargeted
+                    ? accentColor.opacity(0.08)
+                    : (isHovered ? StudioTheme.hoverSurface : StudioTheme.cardBackground)
+            )
+    }
+
+    private var borderOverlay: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(
+                isTargeted ? accentColor : (isHovered ? accentColor.opacity(0.45) : StudioTheme.hairlineBorder),
+                style: StrokeStyle(
+                    lineWidth: isTargeted ? 2 : 1.25,
+                    dash: isTargeted ? [] : (isCompact ? [] : [7, 5])
+                )
+            )
     }
 }

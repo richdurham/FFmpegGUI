@@ -1,7 +1,7 @@
 import SwiftUI
 import FFmpegCore
 
-/// Compact inline metadata chips for a media file.
+/// High-contrast compact inline metadata chips for a media file.
 struct MediaBadgeBar: View {
     let chips: [String]
 
@@ -21,8 +21,12 @@ struct MediaBadgeBar: View {
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
-                        .foregroundStyle(.secondary)
+                        .background(StudioTheme.subtleSurface, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 0.75)
+                        )
+                        .foregroundStyle(.primary.opacity(0.78))
                 }
             }
         }

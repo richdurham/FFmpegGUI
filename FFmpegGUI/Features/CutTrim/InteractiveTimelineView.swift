@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import FFmpegCore
 
-/// Visual timeline scrubber with optional filmstrip thumbnails, draggable trim handles, segment highlights, and playhead.
+/// Visual timeline scrubber with filmstrip thumbnails, draggable trim handles, segment highlights, and playhead.
 struct InteractiveTimelineView: View {
     let duration: Double
     @Binding var currentTime: Double
@@ -14,7 +14,7 @@ struct InteractiveTimelineView: View {
     let onSeek: (Double) -> Void
 
     private let handleWidth: CGFloat = 12
-    private let trackHeight: CGFloat = 46
+    private let trackHeight: CGFloat = 48
 
     var body: some View {
         VStack(spacing: 6) {
@@ -23,10 +23,9 @@ struct InteractiveTimelineView: View {
                 let safeDuration = max(0.1, duration)
 
                 ZStack(alignment: .leading) {
-                    // Track background + filmstrip thumbnails
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.secondary.opacity(0.18))
+                        RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous)
+                            .fill(StudioTheme.subtleSurface)
 
                         if !thumbnails.isEmpty {
                             HStack(spacing: 0) {
@@ -38,36 +37,39 @@ struct InteractiveTimelineView: View {
                                         .clipped()
                                 }
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous))
                         }
                     }
                     .frame(height: trackHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous)
+                            .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+                    )
 
                     if mode == .singleTrim {
                         let startX = CGFloat(trimStart / safeDuration) * trackWidth
                         let endX = CGFloat(trimEnd / safeDuration) * trackWidth
 
-                        // Dim excluded left/right regions for immediate visual clarity
                         if startX > 0 {
                             Rectangle()
-                                .fill(Color.black.opacity(0.5))
+                                .fill(Color.black.opacity(0.48))
                                 .frame(width: startX, height: trackHeight)
+                                .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous))
                         }
                         if endX < trackWidth {
                             Rectangle()
-                                .fill(Color.black.opacity(0.5))
+                                .fill(Color.black.opacity(0.48))
                                 .frame(width: max(0, trackWidth - endX), height: trackHeight)
                                 .offset(x: endX)
+                                .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous))
                         }
 
-                        // Active kept range frame
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color.accentColor, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Workspace.cutTrim.accentColor, lineWidth: 2)
                             .frame(width: max(4, endX - startX), height: trackHeight)
                             .offset(x: startX)
 
-                        // Left handle
-                        trimHandle(color: .accentColor)
+                        trimHandle(color: Workspace.cutTrim.accentColor)
                             .offset(x: max(0, min(trackWidth - handleWidth, startX - handleWidth / 2)))
                             .gesture(
                                 DragGesture()
@@ -78,9 +80,9 @@ struct InteractiveTimelineView: View {
                                         onSeek(trimStart)
                                     }
                             )
+                            .accessibilityLabel("Trim start handle")
 
-                        // Right handle
-                        trimHandle(color: .accentColor)
+                        trimHandle(color: Workspace.cutTrim.accentColor)
                             .offset(x: max(0, min(trackWidth - handleWidth, endX - handleWidth / 2)))
                             .gesture(
                                 DragGesture()
@@ -91,16 +93,16 @@ struct InteractiveTimelineView: View {
                                         onSeek(trimEnd)
                                     }
                             )
+                            .accessibilityLabel("Trim end handle")
                     } else {
-                        // Multi-segment markers
                         ForEach(segments) { seg in
                             let sx = CGFloat(seg.startSeconds / safeDuration) * trackWidth
                             let ex = CGFloat(seg.endSeconds / safeDuration) * trackWidth
                             let segColor: Color = mode == .keepSegments ? .green : .red
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(segColor.opacity(0.35))
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(segColor.opacity(0.32))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
                                         .strokeBorder(segColor, lineWidth: 1.5)
                                 )
                                 .frame(width: max(3, ex - sx), height: trackHeight - 4)
@@ -108,13 +110,12 @@ struct InteractiveTimelineView: View {
                         }
                     }
 
-                    // Playhead
                     let playX = CGFloat(min(max(0, currentTime / safeDuration), 1)) * trackWidth
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: 1)
                         .fill(Color.white)
-                        .frame(width: 2, height: trackHeight + 8)
-                        .shadow(color: .black.opacity(0.6), radius: 1.5)
-                        .offset(x: min(max(0, playX - 1), trackWidth - 2))
+                        .frame(width: 2.5, height: trackHeight + 8)
+                        .shadow(color: .black.opacity(0.65), radius: 1.5)
+                        .offset(x: min(max(0, playX - 1.25), trackWidth - 2.5))
                 }
                 .contentShape(Rectangle())
                 .gesture(
@@ -130,13 +131,14 @@ struct InteractiveTimelineView: View {
             HStack {
                 Text(ArgumentTokenizer.formatTimecode(currentTime))
                     .font(.caption.monospacedDigit())
+                    .foregroundStyle(.primary)
                 Spacer()
                 if mode == .singleTrim {
                     Text("Trim: \(ArgumentTokenizer.formatTimecode(trimStart)) → \(ArgumentTokenizer.formatTimecode(trimEnd))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("\(segments.count) segment(s)")
+                    Text("\(segments.count) segment\(segments.count == 1 ? "" : "s")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -146,16 +148,19 @@ struct InteractiveTimelineView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Video timeline")
     }
 
     private func trimHandle(color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 3)
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
             .fill(color)
             .frame(width: handleWidth, height: trackHeight + 2)
             .overlay(
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(Color.white.opacity(0.9))
-                    .frame(width: 2, height: 20)
+                    .fill(Color.white.opacity(0.92))
+                    .frame(width: 2, height: 18)
             )
+            .shadow(color: Color.black.opacity(0.22), radius: 1.5, x: 0, y: 1)
     }
 }

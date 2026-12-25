@@ -9,15 +9,8 @@ struct ImageSequenceWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section {
-                    Picker("Direction", selection: $viewModel.direction) {
-                        ForEach(ImageSequenceDirection.allCases) { dir in
-                            Text(dir.rawValue).tag(dir)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
+            StudioWorkspaceCanvas {
+                directionSwitcher
 
                 if viewModel.direction == .imagesToVideo {
                     imagesToVideoSections
@@ -25,7 +18,6 @@ struct ImageSequenceWorkspaceView: View {
                     videoToImagesSections
                 }
             }
-            .formStyle(.grouped)
 
             CommandPreviewBar(
                 planResult: viewModel.previewPlan(
@@ -38,6 +30,7 @@ struct ImageSequenceWorkspaceView: View {
                 canChooseOutput: canRun,
                 actionTitle: viewModel.direction == .imagesToVideo ? "Queue & Create Video" : "Queue & Extract Frames",
                 isActionDisabled: !canRun || !appState.environmentState.isReady,
+                showCommand: $appState.showCommandPreview,
                 onChooseOutput: chooseOutput,
                 onRun: {
                     do {
@@ -48,7 +41,6 @@ struct ImageSequenceWorkspaceView: View {
                 }
             )
         }
-        .navigationTitle("Image Sequence ↔ Video")
         .alert("Could Not Queue Job", isPresented: Binding(
             get: { errorAlert != nil },
             set: { if !$0 { errorAlert = nil } }
@@ -59,112 +51,60 @@ struct ImageSequenceWorkspaceView: View {
         }
     }
 
+    private var directionSwitcher: some View {
+        Picker("Direction", selection: $viewModel.direction) {
+            ForEach(ImageSequenceDirection.allCases) { dir in
+                Text(dir.rawValue).tag(dir)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
     @ViewBuilder
     private var imagesToVideoSections: some View {
-        Section("Image Source") {
-            DropZoneView(
-                title: viewModel.imageAnalysis == nil ? "Drop an Image Folder or Multiple Images" : "\(viewModel.imageAnalysis?.totalImages ?? 0) Images Ready (\(viewModel.sourceLabel))",
-                subtitle: "Natural numeric ordering (frame_2 before frame_10) with real ImageIO inspection",
-                systemImage: "photo.stack",
-                allowsMultiple: true,
-                acceptsFolders: true,
-                onSelectBrowse: browseImagesOrFolder,
-                onDropURLs: { urls in
-                    Task { await viewModel.loadImageInputs(urls) }
-                }
-            )
-
-            if viewModel.isProbingImages {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Inspecting image headers…").font(.caption).foregroundStyle(.secondary)
-                }
+        DropZoneView(
+            title: viewModel.imageAnalysis == nil ? "Drop an Image Folder or Multiple Images" : "\(viewModel.imageAnalysis?.totalImages ?? 0) Images Ready (\(viewModel.sourceLabel))",
+            subtitle: viewModel.imageAnalysis == nil
+                ? "Automatically sorts frame_2 before frame_10 and checks sizes with ImageIO."
+                : "Click any thumbnail below to exclude or re-include a frame.",
+            systemImage: Workspace.imageSequence.systemImage,
+            allowsMultiple: true,
+            acceptsFolders: true,
+            isCompact: viewModel.imageAnalysis != nil,
+            accentColor: Workspace.imageSequence.accentColor,
+            supportedFormatsHint: "PNG · JPG · TIFF · WebP · Folders",
+            onSelectBrowse: browseImagesOrFolder,
+            onDropURLs: { urls in
+                Task { await viewModel.loadImageInputs(urls) }
             }
+        )
 
-            if let err = viewModel.imageProbeError {
-                Text(err).font(.caption).foregroundStyle(.red)
+        if viewModel.isProbingImages {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Inspecting image headers…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 4)
+        }
 
-            if let analysis = viewModel.imageAnalysis {
-                MediaBadgeBar(chips: [
-                    "\(viewModel.includedEntries.count)/\(analysis.totalImages) included",
-                    "Primary: \(analysis.mostCommonDimension.resolutionLabel)",
-                    analysis.hasAlpha ? "Alpha Channel" : "Opaque"
-                ])
+        if let err = viewModel.imageProbeError {
+            Text(err)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .padding(.horizontal, 4)
+        }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Frame Preview Strip")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if !viewModel.excludedImageIDs.isEmpty {
-                            Button("Include All") {
-                                viewModel.includeAllFrames()
-                            }
-                            .buttonStyle(.borderless)
-                            .font(.caption)
-                        }
-                        if analysis.hasAnyOddDimensions {
-                            Button("Exclude Odd-Sized") {
-                                viewModel.excludeOddSizedFrames()
-                            }
-                            .buttonStyle(.borderless)
-                            .font(.caption)
-                        }
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: true) {
-                        LazyHStack(spacing: 8) {
-                            ForEach(Array(analysis.entries.enumerated()), id: \.element.id) { idx, entry in
-                                let isExcluded = viewModel.excludedImageIDs.contains(entry.id)
-                                Button {
-                                    viewModel.toggleFrameExclusion(entry)
-                                } label: {
-                                    VStack(spacing: 3) {
-                                        ZStack(alignment: .topTrailing) {
-                                            Group {
-                                                if let img = viewModel.thumbnails[entry.id] {
-                                                    Image(nsImage: img)
-                                                        .resizable()
-                                                        .aspectRatio(contentMode: .fill)
-                                                } else {
-                                                    Color.secondary.opacity(0.14)
-                                                }
-                                            }
-                                            .frame(width: 84, height: 56)
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                                            .opacity(isExcluded ? 0.28 : 1.0)
-
-                                            Image(systemName: isExcluded ? "circle" : "checkmark.circle.fill")
-                                                .font(.caption)
-                                                .foregroundStyle(isExcluded ? Color.secondary : Color.accentColor)
-                                                .background(Circle().fill(Color.black.opacity(0.55)))
-                                                .padding(3)
-                                        }
-
-                                        Text("#\(idx + 1) • \(entry.resolutionLabel)")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(isExcluded ? .tertiary : .secondary)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(width: 88)
-                                }
-                                .buttonStyle(.plain)
-                                .help(isExcluded ? "Click to include \(entry.url.lastPathComponent)" : "Click to exclude \(entry.url.lastPathComponent)")
-                                .task(id: entry.id) {
-                                    await viewModel.loadThumbnailIfNeeded(for: entry)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-            }
+        if let analysis = viewModel.imageAnalysis {
+            frameStripCard(analysis: analysis)
         }
 
         if !viewModel.imageSequenceWarnings.isEmpty {
-            Section("Dimension Warnings") {
+            VStack(spacing: StudioTheme.Spacing.sm) {
                 ForEach(viewModel.imageSequenceWarnings) { warning in
                     FixBannerView(warning: warning) { action in
                         viewModel.applyFix(action)
@@ -173,7 +113,157 @@ struct ImageSequenceWorkspaceView: View {
             }
         }
 
-        Section("Preset") {
+        timingCard
+        codecFramingDisclosure
+    }
+
+    private func frameStripCard(analysis: ImageSequenceAnalysis) -> some View {
+        StudioCard(
+            title: "Frame Preview Strip",
+            subtitle: "\(viewModel.includedEntries.count) of \(analysis.totalImages) included · Primary: \(analysis.mostCommonDimension.resolutionLabel)\(analysis.hasAlpha ? " · Alpha" : "")",
+            systemImage: "photo.on.rectangle.angled",
+            accentColor: Workspace.imageSequence.accentColor,
+            trailing: {
+                HStack(spacing: 8) {
+                    if !viewModel.excludedImageIDs.isEmpty {
+                        Button("Include All") {
+                            viewModel.includeAllFrames()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    if analysis.hasAnyOddDimensions {
+                        Button("Exclude Odd-Sized") {
+                            viewModel.excludeOddSizedFrames()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                }
+            }
+        ) {
+            ScrollView(.horizontal, showsIndicators: true) {
+                LazyHStack(spacing: 8) {
+                    ForEach(Array(analysis.entries.enumerated()), id: \.element.id) { idx, entry in
+                        let isExcluded = viewModel.excludedImageIDs.contains(entry.id)
+                        Button {
+                            viewModel.toggleFrameExclusion(entry)
+                        } label: {
+                            VStack(spacing: 4) {
+                                ZStack(alignment: .topTrailing) {
+                                    Group {
+                                        if let img = viewModel.thumbnails[entry.id] {
+                                            Image(nsImage: img)
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                        } else {
+                                            StudioTheme.subtleSurface
+                                        }
+                                    }
+                                    .frame(width: 88, height: 58)
+                                    .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: StudioTheme.Radius.chip, style: .continuous)
+                                            .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+                                    )
+                                    .opacity(isExcluded ? 0.28 : 1.0)
+
+                                    Image(systemName: isExcluded ? "circle" : "checkmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(isExcluded ? Color.secondary : Workspace.imageSequence.accentColor)
+                                        .background(Circle().fill(Color.black.opacity(0.55)))
+                                        .padding(4)
+                                }
+
+                                Text("#\(idx + 1) · \(entry.resolutionLabel)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(isExcluded ? .tertiary : .secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 92)
+                        }
+                        .buttonStyle(.plain)
+                        .help(isExcluded ? "Click to include \(entry.url.lastPathComponent)" : "Click to exclude \(entry.url.lastPathComponent)")
+                        .accessibilityLabel("Frame \(idx + 1), \(entry.resolutionLabel), \(isExcluded ? "excluded" : "included")")
+                        .task(id: entry.id) {
+                            await viewModel.loadThumbnailIfNeeded(for: entry)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private var timingCard: some View {
+        StudioCard(
+            title: "Timing & Playback",
+            systemImage: "speedometer",
+            accentColor: Workspace.imageSequence.accentColor,
+            trailing: {
+                if !viewModel.includedEntries.isEmpty {
+                    Text(viewModel.estimatedOutputDurationText)
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(StudioTheme.subtleSurface, in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        ) {
+            StudioControlRow("Timing Mode") {
+                Picker("Timing Mode", selection: $viewModel.timingMode) {
+                    ForEach(ImageTimingMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 240)
+            }
+
+            if viewModel.timingMode == .fixedFPS {
+                StudioControlRow("Frame Rate (fps)") {
+                    HStack(spacing: 6) {
+                        TextField("24", value: $viewModel.frameRate, format: .number.precision(.fractionLength(0...2)))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 64)
+                        Button("12") { viewModel.frameRate = 12 }
+                        Button("24") { viewModel.frameRate = 24 }
+                        Button("30") { viewModel.frameRate = 30 }
+                        Button("60") { viewModel.frameRate = 60 }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else {
+                StudioControlRow("Seconds per Image") {
+                    TextField("1.0", value: $viewModel.secondsPerImage, format: .number.precision(.fractionLength(1...2)))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                }
+            }
+
+            Divider()
+
+            StudioControlRow("Reverse Sequence") {
+                Toggle("", isOn: $viewModel.reverseOrder)
+                    .labelsHidden()
+            }
+
+            StudioControlRow("Ping-Pong Loop", caption: "Plays forward, then smoothly reverses back") {
+                Toggle("", isOn: $viewModel.pingPong)
+                    .labelsHidden()
+            }
+        }
+    }
+
+    private var codecFramingDisclosure: some View {
+        StudioDisclosureCard(
+            title: "Codec, Framing, Presets & Audio",
+            summary: "\(viewModel.videoCodec.displayName)\(viewModel.normalizeSize ? " · \(viewModel.targetWidthText)×\(viewModel.targetHeightText)" : "")\(viewModel.backgroundAudioURL != nil ? " · + Audio" : "")",
+            systemImage: "slider.horizontal.3",
+            accentColor: Workspace.imageSequence.accentColor
+        ) {
             PresetBar(
                 presets: appState.presetStore.presets(for: .imageToVideo),
                 selectedPresetID: viewModel.selectedPresetID,
@@ -193,129 +283,131 @@ struct ImageSequenceWorkspaceView: View {
                     )
                 }
             )
-        }
 
-        Section("Timing & Sequence Options") {
-            Picker("Timing Mode", selection: $viewModel.timingMode) {
-                ForEach(ImageTimingMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+            Divider()
+
+            StudioControlRow("Video Codec") {
+                Picker("Video Codec", selection: $viewModel.videoCodec) {
+                    ForEach(VideoCodecOption.allCases.filter { $0 != .copy }) { codec in
+                        Text(codec.displayName).tag(codec)
+                    }
                 }
-            }
-
-            if viewModel.timingMode == .fixedFPS {
-                HStack {
-                    Text("Frame Rate (fps)")
-                    Spacer()
-                    TextField("24", value: $viewModel.frameRate, format: .number.precision(.fractionLength(0...2)))
-                        .frame(width: 70)
-                    Button("12") { viewModel.frameRate = 12 }
-                    Button("24") { viewModel.frameRate = 24 }
-                    Button("30") { viewModel.frameRate = 30 }
-                    Button("60") { viewModel.frameRate = 60 }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            } else {
-                TextField("Seconds per Image", value: $viewModel.secondsPerImage, format: .number.precision(.fractionLength(1...2)))
-            }
-
-            Toggle("Reverse Sequence", isOn: $viewModel.reverseOrder)
-            Toggle("Ping-Pong Loop (Forward then Back)", isOn: $viewModel.pingPong)
-
-            if !viewModel.includedEntries.isEmpty {
-                LabeledContent("Estimated Output") {
-                    Text(viewModel.estimatedOutputDurationText)
-                        .font(.caption.monospacedDigit().weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-
-        Section("Codec, Framing & Audio") {
-            Picker("Video Codec", selection: $viewModel.videoCodec) {
-                ForEach(VideoCodecOption.allCases.filter { $0 != .copy }) { codec in
-                    Text(codec.displayName).tag(codec)
-                }
+                .labelsHidden()
+                .frame(maxWidth: 220)
             }
 
             if viewModel.videoCodec.supportsHardwareAcceleration {
-                Toggle("Use Apple Silicon VideoToolbox", isOn: $viewModel.useHardwareAcceleration)
+                StudioControlRow("Apple Silicon VideoToolbox") {
+                    Toggle("", isOn: $viewModel.useHardwareAcceleration)
+                        .labelsHidden()
+                }
             }
 
-            Toggle("Standardize / Resize Frame Dimensions", isOn: $viewModel.normalizeSize)
+            Divider()
+
+            StudioControlRow("Standardize Frame Dimensions") {
+                Toggle("", isOn: $viewModel.normalizeSize)
+                    .labelsHidden()
+            }
+
             if viewModel.normalizeSize {
-                HStack {
-                    TextField("Width", text: $viewModel.targetWidthText).frame(width: 80)
-                    Text("×")
-                    TextField("Height", text: $viewModel.targetHeightText).frame(width: 80)
-                    Spacer()
-                }
-                Picker("Fit Mode", selection: $viewModel.fitMode) {
-                    ForEach(ResizeFitMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
+                StudioControlRow("Dimensions (px)") {
+                    HStack(spacing: 8) {
+                        TextField("Width", text: $viewModel.targetWidthText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 78)
+                        Text("×").foregroundStyle(.secondary)
+                        TextField("Height", text: $viewModel.targetHeightText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 78)
                     }
+                }
+                StudioControlRow("Fit Mode") {
+                    Picker("Fit Mode", selection: $viewModel.fitMode) {
+                        ForEach(ResizeFitMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
                 }
             } else {
-                Picker("Odd Dimension Fix", selection: $viewModel.oddDimensionFix) {
-                    ForEach(OddDimensionFix.allCases) { fix in
-                        Text(fix.displayName).tag(fix)
+                StudioControlRow("Odd Dimension Fix") {
+                    Picker("Odd Dimension Fix", selection: $viewModel.oddDimensionFix) {
+                        ForEach(OddDimensionFix.allCases) { fix in
+                            Text(fix.displayName).tag(fix)
+                        }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
                 }
             }
 
-            HStack {
-                Text("Background Audio:")
-                Spacer()
-                Text(viewModel.backgroundAudioURL?.lastPathComponent ?? "None")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if viewModel.backgroundAudioURL != nil {
-                    Button("Clear") { viewModel.backgroundAudioURL = nil }
-                        .controlSize(.small)
-                }
-                Button("Choose Audio…") {
-                    if let url = FilePanelHelper.pickFiles(allowedContentTypes: [.audio], title: "Select Background Audio").first {
-                        viewModel.backgroundAudioURL = url
+            Divider()
+
+            StudioControlRow("Background Audio", caption: viewModel.backgroundAudioURL?.lastPathComponent ?? "Optional soundtrack") {
+                HStack(spacing: 6) {
+                    if viewModel.backgroundAudioURL != nil {
+                        Button("Clear") { viewModel.backgroundAudioURL = nil }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                     }
+                    Button("Choose Audio…") {
+                        if let url = FilePanelHelper.pickFiles(allowedContentTypes: [.audio], title: "Select Background Audio").first {
+                            viewModel.backgroundAudioURL = url
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
+
             if viewModel.backgroundAudioURL != nil {
-                Toggle("Stop at shorter of video or audio (-shortest)", isOn: $viewModel.matchShortestToAudio)
+                StudioControlRow("Stop at shorter track (-shortest)") {
+                    Toggle("", isOn: $viewModel.matchShortestToAudio)
+                        .labelsHidden()
+                }
             }
         }
     }
 
     @ViewBuilder
     private var videoToImagesSections: some View {
-        Section("Source Video") {
-            DropZoneView(
-                title: viewModel.sourceVideo?.fileName ?? "Drop Video to Extract Frames",
-                subtitle: "Export every frame, fixed FPS, every Nth frame, or an exact still count",
-                systemImage: "film",
-                allowsMultiple: false,
-                onSelectBrowse: {
-                    if let url = FilePanelHelper.pickFiles(allowedContentTypes: [.movie, .audiovisualContent], title: "Select Video").first {
-                        Task { await viewModel.loadSourceVideo(url, ffprobeURL: appState.ffprobeURL) }
-                    }
-                },
-                onDropURLs: { urls in
-                    if let url = urls.first {
-                        Task { await viewModel.loadSourceVideo(url, ffprobeURL: appState.ffprobeURL) }
-                    }
+        DropZoneView(
+            title: viewModel.sourceVideo?.fileName ?? "Drop a Video to Extract Frames",
+            subtitle: viewModel.sourceVideo == nil
+                ? "Export every frame, fixed FPS, every Nth frame, or an exact still count."
+                : "Choose your sampling rate and image format below.",
+            systemImage: "film",
+            allowsMultiple: false,
+            isCompact: viewModel.sourceVideo != nil,
+            accentColor: Workspace.imageSequence.accentColor,
+            supportedFormatsHint: "MP4 · MOV · MKV · WebM",
+            onSelectBrowse: {
+                if let url = FilePanelHelper.pickFiles(allowedContentTypes: [.movie, .audiovisualContent], title: "Select Video").first {
+                    Task { await viewModel.loadSourceVideo(url, ffprobeURL: appState.ffprobeURL) }
                 }
-            )
+            },
+            onDropURLs: { urls in
+                if let url = urls.first {
+                    Task { await viewModel.loadSourceVideo(url, ffprobeURL: appState.ffprobeURL) }
+                }
+            }
+        )
 
-            if let info = viewModel.sourceVideo {
-                MediaBadgeBar(media: info)
-            }
-            if let err = viewModel.videoProbeError {
-                Text(err).font(.caption).foregroundStyle(.red)
-            }
+        if let info = viewModel.sourceVideo {
+            MediaBadgeBar(media: info)
+                .padding(.horizontal, 4)
+        }
+        if let err = viewModel.videoProbeError {
+            Text(err)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .padding(.horizontal, 4)
         }
 
         if !viewModel.videoToFramesWarnings.isEmpty {
-            Section("Output Estimate Notice") {
+            VStack(spacing: StudioTheme.Spacing.sm) {
                 ForEach(viewModel.videoToFramesWarnings) { warning in
                     FixBannerView(warning: warning) { action in
                         viewModel.applyFix(action)
@@ -324,50 +416,97 @@ struct ImageSequenceWorkspaceView: View {
             }
         }
 
-        Section("Frame Sampling & Output") {
-            Picker("Sampling Mode", selection: $viewModel.extractMode) {
-                ForEach(FrameExtractMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+        StudioCard(
+            title: "Frame Sampling & Format",
+            systemImage: "camera.aperture",
+            accentColor: Workspace.imageSequence.accentColor,
+            trailing: {
+                if let count = viewModel.estimatedExtractedFrames {
+                    Text("~\(count) images")
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(StudioTheme.subtleSurface, in: Capsule())
+                        .foregroundStyle(.secondary)
                 }
+            }
+        ) {
+            StudioControlRow("Sampling Mode") {
+                Picker("Sampling Mode", selection: $viewModel.extractMode) {
+                    ForEach(FrameExtractMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 220)
             }
 
             switch viewModel.extractMode {
             case .everyFrame:
                 EmptyView()
             case .fixedFPS:
-                TextField("Frames per Second", value: $viewModel.extractFPS, format: .number.precision(.fractionLength(0...2)))
+                StudioControlRow("Frames per Second") {
+                    TextField("1", value: $viewModel.extractFPS, format: .number.precision(.fractionLength(0...2)))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                }
             case .everyNthFrame:
-                Stepper("Every \(viewModel.everyNthFrame) frames", value: $viewModel.everyNthFrame, in: 2...500)
+                StudioControlRow("Interval") {
+                    Stepper("Every \(viewModel.everyNthFrame) frames", value: $viewModel.everyNthFrame, in: 2...500)
+                }
             case .exactCount:
-                Stepper("Total frames: \(viewModel.exactFrameCount)", value: $viewModel.exactFrameCount, in: 1...500)
-            }
-
-            if let count = viewModel.estimatedExtractedFrames {
-                HStack {
-                    Text("Estimated Output")
-                    Spacer()
-                    Text("~\(count) image files")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                StudioControlRow("Still Count") {
+                    Stepper("Total frames: \(viewModel.exactFrameCount)", value: $viewModel.exactFrameCount, in: 1...500)
                 }
             }
 
-            Picker("Image Format", selection: $viewModel.imageFormat) {
-                ForEach(ImageOutputFormat.allCases) { fmt in
-                    Text(fmt.displayName).tag(fmt)
+            Divider()
+
+            StudioControlRow("Image Format") {
+                Picker("Image Format", selection: $viewModel.imageFormat) {
+                    ForEach(ImageOutputFormat.allCases) { fmt in
+                        Text(fmt.displayName).tag(fmt)
+                    }
                 }
+                .labelsHidden()
+                .frame(maxWidth: 180)
             }
 
             if viewModel.imageFormat == .jpg {
-                Stepper("JPEG Quality (1 = Best, 31 = Smallest): \(viewModel.jpegQuality)", value: $viewModel.jpegQuality, in: 1...31)
+                StudioControlRow("JPEG Quality", caption: "1 = Best quality, 31 = Smallest file") {
+                    Stepper("\(viewModel.jpegQuality)", value: $viewModel.jpegQuality, in: 1...31)
+                }
+            }
+        }
+
+        StudioDisclosureCard(
+            title: "Naming, Resize & Time Range",
+            summary: "Prefix: \(viewModel.filenamePrefix)\(viewModel.resizeWidthText.isEmpty ? "" : " · \(viewModel.resizeWidthText)px wide")",
+            systemImage: "textformat",
+            accentColor: Workspace.imageSequence.accentColor
+        ) {
+            StudioControlRow("Filename Prefix") {
+                TextField("frame", text: $viewModel.filenamePrefix)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 180)
             }
 
-            TextField("Filename Prefix", text: $viewModel.filenamePrefix)
-            TextField("Resize Width (optional, px)", text: $viewModel.resizeWidthText)
+            StudioControlRow("Resize Width (px)", caption: "Optional — keeps aspect ratio") {
+                TextField("Original", text: $viewModel.resizeWidthText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 120)
+            }
 
-            HStack {
-                TextField("Start Time (optional, e.g. 00:00:05)", text: $viewModel.customStartText)
-                TextField("End Time (optional)", text: $viewModel.customEndText)
+            StudioControlRow("Time Range", caption: "Optional, e.g. 00:00:05") {
+                HStack(spacing: 8) {
+                    TextField("Start", text: $viewModel.customStartText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 100)
+                    Text("→").foregroundStyle(.secondary)
+                    TextField("End", text: $viewModel.customEndText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 100)
+                }
             }
         }
     }

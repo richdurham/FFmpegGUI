@@ -8,7 +8,7 @@ struct JobLogSheet: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: StudioTheme.Spacing.md) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.title)
@@ -18,10 +18,16 @@ struct JobLogSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(copied ? "Copied" : "Copy Log") {
+                Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(job.fullLogText, forType: .string)
                     copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Log", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.bordered)
                 Button("Close") {
@@ -34,12 +40,17 @@ struct JobLogSheet: View {
                 Text(job.fullLogText.isEmpty ? "No log output yet." : job.fullLogText)
                     .font(.system(.caption2, design: .monospaced))
                     .textSelection(.enabled)
+                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
+                    .padding(12)
             }
-            .background(Color.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+            .background(StudioTheme.codeSurface, in: RoundedRectangle(cornerRadius: StudioTheme.Radius.control, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: StudioTheme.Radius.control, style: .continuous)
+                    .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+            )
         }
-        .padding()
+        .padding(StudioTheme.Spacing.lg)
         .frame(minWidth: 640, minHeight: 420)
     }
 }

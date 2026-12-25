@@ -11,9 +11,17 @@ struct JobQueueInspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("Job Queue")
                     .font(.headline)
+                if !jobQueue.jobs.isEmpty {
+                    Text("\(jobQueue.jobs.count)")
+                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(StudioTheme.subtleSurface, in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 if jobQueue.hasPendingOrRunningJobs {
                     Button("Cancel All") {
@@ -31,65 +39,58 @@ struct JobQueueInspectorView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, 11)
+            .background(.bar)
 
             Divider()
 
             if jobQueue.jobs.isEmpty {
                 ContentUnavailableView(
-                    "Queue Empty",
+                    "Nothing Running",
                     systemImage: "tray",
-                    description: Text("Configure any tool and click Queue & Run to start processing in the background.")
+                    description: Text("Drop a file into any tool and press Queue & Run (⌘↩). Progress and finished files show up here.")
                 )
             } else {
-                List {
-                    if !jobQueue.activeJobs.isEmpty {
-                        Section("Running") {
-                            ForEach(jobQueue.activeJobs) { job in
-                                JobRowView(
-                                    job: job,
-                                    appState: appState,
-                                    jobQueue: jobQueue,
-                                    onViewLog: { inspectedLogJob = job },
-                                    onQuickLook: { url in quickLookURL = url }
-                                )
-                            }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        if !jobQueue.activeJobs.isEmpty {
+                            sectionGroup(title: "Running", jobs: jobQueue.activeJobs)
+                        }
+                        if !jobQueue.queuedJobs.isEmpty {
+                            sectionGroup(title: "Queued", jobs: jobQueue.queuedJobs)
+                        }
+                        if !jobQueue.finishedJobs.isEmpty {
+                            sectionGroup(title: "History", jobs: jobQueue.finishedJobs)
                         }
                     }
-                    if !jobQueue.queuedJobs.isEmpty {
-                        Section("Queued") {
-                            ForEach(jobQueue.queuedJobs) { job in
-                                JobRowView(
-                                    job: job,
-                                    appState: appState,
-                                    jobQueue: jobQueue,
-                                    onViewLog: { inspectedLogJob = job },
-                                    onQuickLook: { url in quickLookURL = url }
-                                )
-                            }
-                        }
-                    }
-                    if !jobQueue.finishedJobs.isEmpty {
-                        Section("History") {
-                            ForEach(jobQueue.finishedJobs) { job in
-                                JobRowView(
-                                    job: job,
-                                    appState: appState,
-                                    jobQueue: jobQueue,
-                                    onViewLog: { inspectedLogJob = job },
-                                    onQuickLook: { url in quickLookURL = url }
-                                )
-                            }
-                        }
-                    }
+                    .padding(12)
                 }
-                .listStyle(.inset)
             }
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .sheet(item: $inspectedLogJob) { job in
             JobLogSheet(job: job)
         }
         .quickLookPreview($quickLookURL)
+    }
+
+    private func sectionGroup(title: String, jobs: [FFmpegJob]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            ForEach(jobs) { job in
+                JobRowView(
+                    job: job,
+                    appState: appState,
+                    jobQueue: jobQueue,
+                    onViewLog: { inspectedLogJob = job },
+                    onQuickLook: { url in quickLookURL = url }
+                )
+            }
+        }
     }
 }
 
@@ -99,6 +100,8 @@ private struct JobRowView: View {
     @Bindable var jobQueue: JobQueue
     let onViewLog: () -> Void
     let onQuickLook: (URL) -> Void
+
+    @State private var isHovered = false
 
     private var completedOutputURL: URL? {
         guard job.status == .completed,
@@ -111,23 +114,34 @@ private struct JobRowView: View {
 
     var body: some View {
         rowContent
-            .padding(.vertical, 4)
+            .padding(10)
+            .background(
+                isHovered ? StudioTheme.hoverSurface : StudioTheme.cardBackground,
+                in: RoundedRectangle(cornerRadius: StudioTheme.Radius.control + 2, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: StudioTheme.Radius.control + 2, style: .continuous)
+                    .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+            )
+            .onHover { isHovered = $0 }
             .modifier(DraggableOutputModifier(outputURL: completedOutputURL))
     }
 
     private var rowContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
                 statusIcon
                 Text(job.title)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer()
                 Text(job.workspaceTag)
-                    .font(.caption2)
+                    .font(.caption2.weight(.medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.14), in: Capsule())
+                    .background(StudioTheme.subtleSurface, in: Capsule())
+                    .foregroundStyle(.secondary)
             }
 
             if job.status == .running {
@@ -136,7 +150,7 @@ private struct JobRowView: View {
 
                 HStack(spacing: 8) {
                     Text("\(Int((job.progress * 100).rounded()))%")
-                        .font(.caption2.monospacedDigit())
+                        .font(.caption2.monospacedDigit().weight(.medium))
                     if let speed = job.formattedSpeed {
                         Text(speed)
                             .font(.caption2.monospacedDigit())
@@ -170,7 +184,7 @@ private struct JobRowView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
                             .background(
-                                (isSavings ? Color.green : Color.secondary).opacity(0.16),
+                                (isSavings ? Color.green : Color.secondary).opacity(0.15),
                                 in: Capsule()
                             )
                             .foregroundStyle(isSavings ? Color.green : Color.secondary)
@@ -195,6 +209,7 @@ private struct JobRowView: View {
                     }
                     .controlSize(.mini)
                     .help("Quick Look Preview")
+                    .accessibilityLabel("Quick Look preview for \(job.title)")
 
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([outputURL])
@@ -203,6 +218,7 @@ private struct JobRowView: View {
                     }
                     .controlSize(.mini)
                     .help("Reveal in Finder")
+                    .accessibilityLabel("Reveal \(job.title) in Finder")
 
                     Menu {
                         Button("Convert & Compress") {
@@ -245,6 +261,7 @@ private struct JobRowView: View {
                     }
                     .controlSize(.mini)
                     .help("Load Settings Back into Tool")
+                    .accessibilityLabel("Load settings from \(job.title) back into tool")
                 }
 
                 Spacer()
@@ -262,15 +279,25 @@ private struct JobRowView: View {
     private var statusIcon: some View {
         switch job.status {
         case .queued:
-            Image(systemName: "clock").foregroundStyle(.secondary)
+            Image(systemName: "clock")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
         case .running:
-            Image(systemName: "bolt.circle.fill").foregroundStyle(Color.accentColor)
+            Image(systemName: "bolt.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.accentColor)
         case .completed:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.green)
         case .failed:
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+            Image(systemName: "exclamationmark.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.red)
         case .cancelled:
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            Image(systemName: "xmark.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
         }
     }
 }

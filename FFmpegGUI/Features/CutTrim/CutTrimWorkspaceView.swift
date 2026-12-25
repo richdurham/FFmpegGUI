@@ -13,7 +13,7 @@ struct CutTrimWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
+            StudioWorkspaceCanvas {
                 sourceSection
 
                 if viewModel.isGeneratingProxy {
@@ -24,9 +24,34 @@ struct CutTrimWorkspaceView: View {
                     playerSection(player: player)
                 }
 
-                cutModeSection
+                cutModeCard
+
+                StudioDisclosureCard(
+                    title: "Precision & Encoding",
+                    summary: viewModel.accuracy == .frameAccurate
+                        ? "\(viewModel.accuracy.displayName) · \(viewModel.useHardwareAcceleration ? "Hardware" : "Software")"
+                        : viewModel.accuracy.displayName,
+                    systemImage: "cpu",
+                    accentColor: Workspace.cutTrim.accentColor
+                ) {
+                    StudioControlRow("Cut Precision", caption: "Lossless is instant; Frame-Accurate cuts on the exact frame") {
+                        Picker("Precision", selection: $viewModel.accuracy) {
+                            ForEach(CutAccuracy.allCases) { acc in
+                                Text(acc.displayName).tag(acc)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 260)
+                    }
+
+                    if viewModel.accuracy == .frameAccurate {
+                        StudioControlRow("Apple Silicon VideoToolbox") {
+                            Toggle("", isOn: $viewModel.useHardwareAcceleration)
+                                .labelsHidden()
+                        }
+                    }
+                }
             }
-            .formStyle(.grouped)
             .onDisappear {
                 viewModel.player?.pause()
             }
@@ -42,11 +67,11 @@ struct CutTrimWorkspaceView: View {
                 canChooseOutput: viewModel.mediaInfo != nil,
                 actionTitle: "Queue & Run",
                 isActionDisabled: viewModel.mediaInfo == nil || !appState.environmentState.isReady,
+                showCommand: $appState.showCommandPreview,
                 onChooseOutput: chooseOutput,
                 onRun: enqueueCutTrim
             )
         }
-        .navigationTitle("Cut & Trim")
         .alert("Could Not Queue Job", isPresented: Binding(
             get: { errorAlert != nil },
             set: { if !$0 { errorAlert = nil } }
@@ -57,39 +82,48 @@ struct CutTrimWorkspaceView: View {
         }
     }
 
+    @ViewBuilder
     private var sourceSection: some View {
-        Section("Source Video") {
-            DropZoneView(
-                title: viewModel.mediaInfo?.fileName ?? "Drop Video File to Cut or Trim",
-                subtitle: "MP4/MOV play directly; MKV/WebM generate a temporary preview proxy",
-                systemImage: "scissors",
-                allowsMultiple: false,
-                onSelectBrowse: browseInput,
-                onDropURLs: { urls in
-                    if let url = urls.first {
-                        Task {
-                            await viewModel.loadFile(url, ffprobeURL: appState.ffprobeURL, ffmpegURL: appState.ffmpegURL)
-                        }
+        DropZoneView(
+            title: viewModel.mediaInfo?.fileName ?? "Drop a Video to Cut or Trim",
+            subtitle: viewModel.mediaInfo == nil
+                ? "Drag trim handles, mark In & Out points, or cut out middle sections."
+                : "MP4/MOV play directly; MKV/WebM build a temporary preview proxy.",
+            systemImage: Workspace.cutTrim.systemImage,
+            allowsMultiple: false,
+            isCompact: viewModel.mediaInfo != nil,
+            accentColor: Workspace.cutTrim.accentColor,
+            supportedFormatsHint: "MP4 · MOV · MKV · WebM",
+            onSelectBrowse: browseInput,
+            onDropURLs: { urls in
+                if let url = urls.first {
+                    Task {
+                        await viewModel.loadFile(url, ffprobeURL: appState.ffprobeURL, ffmpegURL: appState.ffmpegURL)
                     }
                 }
-            )
+            }
+        )
 
-            if let info = viewModel.mediaInfo {
-                MediaBadgeBar(media: info)
-            }
-            if let err = viewModel.probeError ?? viewModel.proxyError {
-                Text(err).font(.caption).foregroundStyle(.red)
-            }
+        if let info = viewModel.mediaInfo {
+            MediaBadgeBar(media: info)
+                .padding(.horizontal, 4)
+        }
+        if let err = viewModel.probeError ?? viewModel.proxyError {
+            Text(err)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .padding(.horizontal, 4)
         }
     }
 
     private var proxySection: some View {
-        Section("Preview Proxy") {
+        StudioCard(
+            title: "Preparing Preview Proxy",
+            systemImage: "hourglass",
+            accentColor: Workspace.cutTrim.accentColor
+        ) {
             HStack(spacing: 12) {
                 ProgressView(value: viewModel.proxyProgress)
-                Text("Preparing scrubbable preview…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Button("Cancel") {
                     viewModel.cancelProxyGeneration()
                 }
@@ -100,11 +134,20 @@ struct CutTrimWorkspaceView: View {
     }
 
     private func playerSection(player: AVPlayer) -> some View {
-        Section("Player & Timeline") {
-            VStack(spacing: 12) {
+        StudioCard(
+            title: "Player & Timeline",
+            subtitle: "Space to play/pause · ←/→ step frame · I/O set markers",
+            systemImage: "play.rectangle",
+            accentColor: Workspace.cutTrim.accentColor
+        ) {
+            VStack(spacing: StudioTheme.Spacing.md) {
                 VideoPlayer(player: player)
-                    .frame(height: 290)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .frame(height: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: StudioTheme.Radius.control, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: StudioTheme.Radius.control, style: .continuous)
+                            .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+                    )
 
                 InteractiveTimelineView(
                     duration: viewModel.duration,
@@ -119,7 +162,6 @@ struct CutTrimWorkspaceView: View {
 
                 playbackControlsBar
             }
-            .padding(.vertical, 4)
             .focusable()
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
                 let isShift = press.modifiers.contains(.shift)
@@ -134,36 +176,26 @@ struct CutTrimWorkspaceView: View {
     }
 
     private var playbackControlsBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                viewModel.stepSeconds(-1)
-            } label: {
-                Label("-1s", systemImage: "gobackward")
-            }
-            Button {
-                viewModel.stepFrames(-1)
-            } label: {
-                Label("-1f", systemImage: "backward.frame")
-            }
-            Button {
-                viewModel.togglePlayPause()
-            } label: {
+        HStack(spacing: 6) {
+            Button { viewModel.stepSeconds(-1) } label: { Image(systemName: "gobackward") }
+                .help("Back 1 second (Shift+←)")
+                .accessibilityLabel("Back 1 second")
+            Button { viewModel.stepFrames(-1) } label: { Image(systemName: "backward.frame") }
+                .help("Previous frame (←)")
+                .accessibilityLabel("Previous frame")
+            Button { viewModel.togglePlayPause() } label: {
                 Label(
                     viewModel.isPlaying ? "Pause" : "Play",
                     systemImage: viewModel.isPlaying ? "pause.fill" : "play.fill"
                 )
             }
             .keyboardShortcut(.space, modifiers: [])
-            Button {
-                viewModel.stepFrames(1)
-            } label: {
-                Label("+1f", systemImage: "forward.frame")
-            }
-            Button {
-                viewModel.stepSeconds(1)
-            } label: {
-                Label("+1s", systemImage: "goforward")
-            }
+            Button { viewModel.stepFrames(1) } label: { Image(systemName: "forward.frame") }
+                .help("Next frame (→)")
+                .accessibilityLabel("Next frame")
+            Button { viewModel.stepSeconds(1) } label: { Image(systemName: "goforward") }
+                .help("Forward 1 second (Shift+→)")
+                .accessibilityLabel("Forward 1 second")
 
             Spacer()
 
@@ -181,8 +213,8 @@ struct CutTrimWorkspaceView: View {
             } label: {
                 Label("Loop Trim", systemImage: "repeat")
             }
-            .tint(viewModel.loopTrimPreview ? Color.accentColor : .secondary)
-            .help("Play and loop strictly between In and Out markers")
+            .tint(viewModel.loopTrimPreview ? Workspace.cutTrim.accentColor : .secondary)
+            .help("Loop playback strictly between In and Out markers")
 
             Button("Mark In (I)") {
                 viewModel.markIn()
@@ -200,24 +232,21 @@ struct CutTrimWorkspaceView: View {
         }
     }
 
-    private var cutModeSection: some View {
-        Section("Cut / Trim Mode") {
+    private var cutModeCard: some View {
+        StudioCard(
+            title: "Trim Range",
+            systemImage: "scissors",
+            accentColor: Workspace.cutTrim.accentColor
+        ) {
             Picker("Mode", selection: $viewModel.mode) {
                 ForEach(CutMode.allCases) { mode in
                     Text(mode.displayName).tag(mode)
                 }
             }
+            .labelsHidden()
             .pickerStyle(.segmented)
 
-            Picker("Precision", selection: $viewModel.accuracy) {
-                ForEach(CutAccuracy.allCases) { acc in
-                    Text(acc.displayName).tag(acc)
-                }
-            }
-
-            if viewModel.accuracy == .frameAccurate {
-                Toggle("Use Apple Silicon VideoToolbox", isOn: $viewModel.useHardwareAcceleration)
-            }
+            Divider()
 
             if viewModel.mode == .singleTrim {
                 singleTrimFields
@@ -228,28 +257,51 @@ struct CutTrimWorkspaceView: View {
     }
 
     private var singleTrimFields: some View {
-        HStack {
-            Text("Start")
-            TextField("00:00:00.000", text: $trimStartText)
-                .font(.body.monospacedDigit())
-                .frame(width: 115)
-                .onSubmit {
-                    viewModel.applyTrimStartText(trimStartText)
-                    trimStartText = ArgumentTokenizer.formatTimecode(viewModel.trimStartSeconds)
-                }
-            Spacer().frame(width: 18)
-            Text("End")
-            TextField("00:00:00.000", text: $trimEndText)
-                .font(.body.monospacedDigit())
-                .frame(width: 115)
-                .onSubmit {
-                    viewModel.applyTrimEndText(trimEndText)
-                    trimEndText = ArgumentTokenizer.formatTimecode(viewModel.trimEndSeconds)
-                }
+        HStack(spacing: StudioTheme.Spacing.md) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Start")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                TextField("00:00:00.000", text: $trimStartText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospacedDigit())
+                    .frame(width: 125)
+                    .onSubmit {
+                        viewModel.applyTrimStartText(trimStartText)
+                        trimStartText = ArgumentTokenizer.formatTimecode(viewModel.trimStartSeconds)
+                    }
+            }
+
+            Image(systemName: "arrow.right")
+                .foregroundStyle(.tertiary)
+                .padding(.top, 14)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("End")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                TextField("00:00:00.000", text: $trimEndText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospacedDigit())
+                    .frame(width: 125)
+                    .onSubmit {
+                        viewModel.applyTrimEndText(trimEndText)
+                        trimEndText = ArgumentTokenizer.formatTimecode(viewModel.trimEndSeconds)
+                    }
+            }
+
             Spacer()
-            Text("Duration: \(ArgumentTokenizer.formatTimecode(max(0, viewModel.trimEndSeconds - viewModel.trimStartSeconds)))")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("Clip Length")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text(ArgumentTokenizer.formatTimecode(max(0, viewModel.trimEndSeconds - viewModel.trimStartSeconds)))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(StudioTheme.subtleSurface, in: Capsule())
+            }
         }
         .onAppear {
             trimStartText = ArgumentTokenizer.formatTimecode(viewModel.trimStartSeconds)
@@ -264,30 +316,35 @@ struct CutTrimWorkspaceView: View {
     }
 
     private var multiSegmentEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(viewModel.mode == .keepSegments ? "Segments to Keep" : "Segments to Remove")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("Add Segment") {
+                Button {
                     viewModel.addSegmentAtPlayhead()
+                } label: {
+                    Label("Add Segment", systemImage: "plus")
                 }
+                .buttonStyle(.bordered)
                 .controlSize(.small)
             }
 
             ForEach($viewModel.segments) { $seg in
                 HStack(spacing: 8) {
                     TextField("Start", value: $seg.startSeconds, format: .number.precision(.fractionLength(0...2)))
-                        .frame(width: 80)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 82)
                     Button("In") {
                         viewModel.setSegmentStart(seg.id, to: viewModel.currentTime)
                     }
                     .controlSize(.mini)
 
-                    Text("→")
+                    Text("→").foregroundStyle(.secondary)
 
                     TextField("End", value: $seg.endSeconds, format: .number.precision(.fractionLength(0...2)))
-                        .frame(width: 80)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 82)
                     Button("Out") {
                         viewModel.setSegmentEnd(seg.id, to: viewModel.currentTime)
                     }
@@ -301,10 +358,16 @@ struct CutTrimWorkspaceView: View {
                         Image(systemName: "trash")
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove segment")
                 }
             }
 
-            Toggle("Export each segment as a separate file", isOn: $viewModel.exportSeparately)
+            Divider()
+
+            StudioControlRow("Export each segment as a separate file") {
+                Toggle("", isOn: $viewModel.exportSeparately)
+                    .labelsHidden()
+            }
         }
     }
 

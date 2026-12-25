@@ -89,9 +89,45 @@ struct FFmpegGUIApp: App {
                     appDelegate.appState = appState
                 }
         }
-        .defaultSize(width: 1180, height: 780)
+        .defaultSize(width: 1080, height: 760)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {}
+
+            CommandMenu("Tools") {
+                ForEach(Workspace.allCases) { workspace in
+                    Button {
+                        appState.selectedWorkspace = workspace
+                    } label: {
+                        Label(workspace.title, systemImage: workspace.systemImage)
+                    }
+                    .keyboardShortcut(workspace.shortcutDigit, modifiers: .command)
+                }
+
+                Divider()
+
+                Button("Next Tool") {
+                    appState.selectNextWorkspace()
+                }
+                .keyboardShortcut("]", modifiers: .command)
+
+                Button("Previous Tool") {
+                    appState.selectPreviousWorkspace()
+                }
+                .keyboardShortcut("[", modifiers: .command)
+
+                Divider()
+
+                Button(appState.isInspectorPresented ? "Hide Job Queue" : "Show Job Queue") {
+                    appState.isInspectorPresented.toggle()
+                }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+
+                Button(appState.showCommandPreview ? "Hide FFmpeg Command" : "Show FFmpeg Command") {
+                    appState.showCommandPreview.toggle()
+                }
+                .keyboardShortcut("k", modifiers: .command)
+            }
         }
 
         Settings {

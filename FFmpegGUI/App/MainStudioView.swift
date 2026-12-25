@@ -5,6 +5,7 @@ import FFmpegCore
 struct MainStudioView: View {
     @Bindable var appState: AppState
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var convertVM = ConvertViewModel()
     @State private var cutTrimVM = CutTrimViewModel()
@@ -17,37 +18,90 @@ struct MainStudioView: View {
     @State private var sleepPrevention = SleepPreventionManager()
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
+        VStack(spacing: 0) {
+            StudioTabBar(
+                selectedWorkspace: $appState.selectedWorkspace,
+                fileCounts: workspaceFileCounts
+            )
+
             detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(reduceMotion ? .identity : .opacity)
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .inspector(isPresented: $appState.isInspectorPresented) {
             JobQueueInspectorView(appState: appState, jobQueue: appState.jobQueue)
-                .inspectorColumnWidth(min: 290, ideal: 340, max: 450)
+                .inspectorColumnWidth(min: 300, ideal: 340, max: 440)
         }
-        .frame(minWidth: 960, minHeight: 640)
+        .frame(minWidth: 880, minHeight: 620)
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 7) {
+                    Image(systemName: "slider.horizontal.below.square.filled.and.square")
+                        .font(.subheadline.weight(.semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(Color.accentColor)
+                    Text("FFmpegGUI")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+                .padding(.leading, 4)
+                .accessibilityElement(children: .combine)
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
+                ffmpegStatusPill
+
                 if !appState.jobQueue.activeJobs.isEmpty {
-                    HStack(spacing: 6) {
-                        ProgressView(value: appState.jobQueue.aggregateProgress)
-                            .progressViewStyle(.circular)
-                            .controlSize(.small)
-                        Text("\(appState.jobQueue.activeJobs.count) active")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    Button {
+                        appState.isInspectorPresented = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            ProgressView(value: appState.jobQueue.aggregateProgress)
+                                .progressViewStyle(.circular)
+                                .controlSize(.small)
+                            Text("\(appState.jobQueue.activeJobs.count) active")
+                                .font(.caption.monospacedDigit().weight(.medium))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(StudioTheme.infoSurface, in: Capsule())
                     }
-                    .padding(.horizontal, 6)
+                    .buttonStyle(.plain)
+                    .help("Show active jobs in queue")
                 }
 
                 Button {
-                    appState.isInspectorPresented.toggle()
+                    withAnimation(StudioTheme.smoothAnimation(reduceMotion: reduceMotion)) {
+                        appState.isInspectorPresented.toggle()
+                    }
                 } label: {
-                    Label("Job Queue", systemImage: "sidebar.right")
+                    HStack(spacing: 4) {
+                        Image(systemName: "sidebar.right")
+                        if !appState.jobQueue.jobs.isEmpty {
+                            Text("\(appState.jobQueue.jobs.count)")
+                                .font(.caption2.monospacedDigit().weight(.semibold))
+                        }
+                    }
                 }
-                .help("Toggle Job Queue Inspector")
+                .help("Toggle Job Queue (⌘⇧J)")
+                .accessibilityLabel(
+                    appState.jobQueue.jobs.isEmpty
+                        ? "Toggle Job Queue"
+                        : "Toggle Job Queue, \(appState.jobQueue.jobs.count) jobs"
+                )
             }
+        }
+        .onKeyPress(keys: [.tab]) { press in
+            guard press.modifiers.contains(.control) else { return .ignored }
+            withAnimation(StudioTheme.smoothAnimation(reduceMotion: reduceMotion)) {
+                if press.modifiers.contains(.shift) {
+                    appState.selectPreviousWorkspace()
+                } else {
+                    appState.selectNextWorkspace()
+                }
+            }
+            return .handled
         }
         .onAppear {
             convertVM.filenameTemplate = appState.settings.batchFilenameTemplate
@@ -85,6 +139,72 @@ struct MainStudioView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             cutTrimVM.cleanupPlayerAndProxy()
         }
+    }
+
+    private var workspaceFileCounts: [Workspace: Int] {
+        var counts: [Workspace: Int] = [:]
+        if !convertVM.sources.isEmpty { counts[.convert] = convertVM.sources.count }
+        if cutTrimVM.mediaInfo != nil { counts[.cutTrim] = 1 }
+        if !mergeVM.clips.isEmpty { counts[.merge] = mergeVM.clips.count }
+        if !audioVM.sources.isEmpty { counts[.audio] = audioVM.sources.count }
+        let imageSeqCount = imageSequenceVM.direction == .imagesToVideo
+            ? imageSequenceVM.includedEntries.count
+            : (imageSequenceVM.sourceVideo != nil ? 1 : 0)
+        if imageSeqCount > 0 { counts[.imageSequence] = imageSeqCount }
+        if gifMakerVM.source != nil { counts[.gifMaker] = 1 }
+        return counts
+    }
+
+    private var hasHomebrewUpdate: Bool {
+        if case .updateAvailable = appState.homebrewStatus { return true }
+        return false
+    }
+
+    private var ffmpegStatusPill: some View {
+        Button {
+            openSettings()
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(appState.environmentState.isReady ? Color.green : Color.orange)
+                    .frame(width: 7, height: 7)
+
+                if let info = appState.binaryInfo {
+                    Text(info.shortVersion)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+                } else {
+                    Text("Install FFmpeg")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.orange)
+                }
+
+                if hasHomebrewUpdate {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(StudioTheme.subtleSurface, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(StudioTheme.hairlineBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .help(
+            appState.binaryInfo.map {
+                "\($0.shortVersion) · \($0.capabilities.hardwareSummary)\(hasHomebrewUpdate ? " · Update available" : "") — Click to open Settings"
+            } ?? "FFmpeg not found — Click to configure or install in Settings"
+        )
+        .accessibilityLabel(
+            appState.binaryInfo.map {
+                "\($0.shortVersion) ready\(hasHomebrewUpdate ? ", update available" : "")"
+            } ?? "FFmpeg not found"
+        )
+        .accessibilityHint("Opens Settings to configure or update FFmpeg")
     }
 
     private func syncSystemIntegrations() {
@@ -143,68 +263,6 @@ struct MainStudioView: View {
         case .animatedLoop(let gifSpec):
             await gifMakerVM.restore(from: gifSpec, ffprobeURL: appState.ffprobeURL)
         }
-    }
-
-    private var sidebar: some View {
-        List(selection: $appState.selectedWorkspace) {
-            Section("Media") {
-                ForEach(Workspace.mediaWorkspaces) { workspace in
-                    Label(workspace.title, systemImage: workspace.systemImage)
-                        .tag(workspace)
-                }
-            }
-
-            Section("Frames & Loops") {
-                ForEach(Workspace.frameWorkspaces) { workspace in
-                    Label(workspace.title, systemImage: workspace.systemImage)
-                        .tag(workspace)
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 205, ideal: 230, max: 270)
-        .safeAreaInset(edge: .bottom) {
-            ffmpegStatusFooter
-        }
-    }
-
-    private var ffmpegStatusFooter: some View {
-        Button {
-            openSettings()
-        } label: {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(appState.environmentState.isReady ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    if let info = appState.binaryInfo {
-                        Text(info.shortVersion)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Text(info.capabilities.hardwareSummary)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text("FFmpeg Not Found")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
-                        Text("Click to configure in Settings")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Image(systemName: "gearshape")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .padding(10)
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
